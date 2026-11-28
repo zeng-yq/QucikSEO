@@ -1,6 +1,6 @@
 {
   "name": "quickseo",
-  "description": "SEO 快捷工具集合：GSC/Bing 批量提交 + Ahrefs KD 查询",
+  "description": "SEO 常用站点快捷导航与 Similarweb 工具箱（悬浮面板）",
   "private": true,
   "version": "1.0.0",
   "type": "module",

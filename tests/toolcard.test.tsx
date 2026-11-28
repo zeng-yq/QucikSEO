@@ -1,8 +1,8 @@
 // tests/toolcard.test.tsx
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import ToolCard from '../entrypoints/sidepanel/components/ToolCard';
-import { IconTrophy } from '../entrypoints/sidepanel/components/icons';
+import ToolCard from '../entrypoints/float-panel.content/components/ToolCard';
+import { IconTrophy } from '../entrypoints/float-panel.content/components/icons';
 
 describe('ToolCard', () => {
   it('点击触发 onClick', () => {

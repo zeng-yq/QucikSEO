@@ -1,5 +1,16 @@
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom/vitest';
+import { vi } from 'vitest';
+
+// jsdom 不实现 innerText(渲染后的可见文本)。lib/sim 在真实浏览器里靠它读报表单元格,
+// 测试里退化为 textContent。
+if (typeof HTMLElement !== 'undefined' && !('innerText' in HTMLElement.prototype)) {
+  Object.defineProperty(HTMLElement.prototype, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) { return this.textContent; },
+    set(this: HTMLElement, value: string) { this.textContent = value; },
+  });
+}
 
 // jsdom 不实现 Element.prototype.scrollIntoView，LogPanel 等自动滚动组件的 useEffect 会调用它。
 // polyfill 为 no-op，保证渲染不抛错。
@@ -49,8 +60,50 @@ const storageArea = {
   clear(cb?: () => void) { memStore.clear(); cb?.(); return Promise.resolve(); },
 };
 
-// 每个测试前重置 storage 与 onChanged 监听器，避免用例间污染
-function resetChromeMock() { memStore.clear(); onChangedListeners.length = 0; }
+// 可配置的 chrome API mock。默认值模拟"页面里面板未挂载且不允许注入";
+// 各用例通过导出的 chromeMocks 覆盖行为(见 resetChromeMock)。
+export const chromeMocks = {
+  tabsSendMessage: vi.fn<(tabId: number, message: unknown) => Promise<unknown>>(),
+  tabsQuery: vi.fn<() => Promise<chrome.tabs.Tab[]>>(),
+  tabsCreate: vi.fn<(createData: chrome.tabs.CreateProperties) => Promise<chrome.tabs.Tab>>(),
+  executeScript: vi.fn<(injection: chrome.scripting.ScriptInjection<unknown[], unknown>) => Promise<unknown>>(),
+  windowsCreate: vi.fn<(createData: chrome.windows.CreateData) => Promise<chrome.windows.Window>>(),
+  runtimeSendMessage: vi.fn<(message: unknown) => Promise<unknown>>(),
+};
+
+// 每个测试前重置 storage、监听器与可配置的 mock，避免用例间污染
+function resetChromeMock() {
+  memStore.clear();
+  onChangedListeners.length = 0;
+  runtimeMessageListeners.length = 0;
+  chromeMocks.tabsSendMessage.mockReset().mockImplementation(() => Promise.reject(new Error('Receiving end does not exist.')));
+  chromeMocks.tabsQuery.mockReset().mockResolvedValue([]);
+  chromeMocks.tabsCreate.mockReset().mockResolvedValue({ id: 99 } as chrome.tabs.Tab);
+  chromeMocks.executeScript.mockReset().mockRejectedValue(new Error('Cannot access a chrome:// URL'));
+  chromeMocks.windowsCreate.mockReset().mockResolvedValue({ id: 1 } as chrome.windows.Window);
+  chromeMocks.runtimeSendMessage.mockReset().mockResolvedValue({ ok: true });
+}
+
+// runtime.onMessage 监听器（内容脚本在挂载后注册，测试需真实派发并收集回应）
+type RuntimeMessageListener = (message: unknown, sender: unknown, sendResponse: (response?: unknown) => void) => void;
+const runtimeMessageListeners: RuntimeMessageListener[] = [];
+
+/** 模拟向内容脚本发送运行时消息；监听器同步或异步回应都接受,无人回应时像真实 API 一样拒绝。 */
+export function sendRuntimeMessage(message: unknown): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let responded = false;
+    for (const cb of [...runtimeMessageListeners]) {
+      cb(message, {}, (response) => {
+        responded = true;
+        resolve(response);
+      });
+    }
+    // 异步回应(监听器返回 true 稍后 respond)发生在微任务里,等一拍再判定无人回应
+    setTimeout(() => {
+      if (!responded) reject(new Error('Receiving end does not exist.'));
+    }, 0);
+  });
+}
 
 const chromeMock = {
   storage: {
@@ -67,11 +120,26 @@ const chromeMock = {
   },
   runtime: {
     id: 'test-extension-id',
-    onMessage: { addListener: () => {}, removeListener: () => {} },
+    onMessage: {
+      addListener: (cb: RuntimeMessageListener) => { runtimeMessageListeners.push(cb); },
+      removeListener: (cb: RuntimeMessageListener) => {
+        const i = runtimeMessageListeners.indexOf(cb);
+        if (i >= 0) runtimeMessageListeners.splice(i, 1);
+      },
+      hasListener: () => false,
+    },
     connect: () => ({ postMessage: () => {}, onMessage: { addListener: () => {} }, onDisconnect: { addListener: () => {} }, disconnect: () => {} }),
-    sendMessage: () => Promise.resolve(),
+    sendMessage: chromeMocks.runtimeSendMessage,
+    getURL: (path: string) => 'chrome-extension://test-extension-id' + path,
   },
-  tabs: { create: () => Promise.resolve({ id: 1 }), query: () => Promise.resolve([]), remove: () => Promise.resolve() },
+  tabs: {
+    create: chromeMocks.tabsCreate,
+    query: chromeMocks.tabsQuery,
+    remove: () => Promise.resolve(),
+    sendMessage: chromeMocks.tabsSendMessage,
+  },
+  scripting: { executeScript: chromeMocks.executeScript },
+  windows: { create: chromeMocks.windowsCreate },
   debugger: { attach: () => Promise.resolve(), detach: () => Promise.resolve(), sendCommand: () => Promise.resolve({}) },
   sidePanel: { setPanelBehavior: () => Promise.resolve() },
 };

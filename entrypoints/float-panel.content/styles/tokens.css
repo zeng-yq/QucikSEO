@@ -1,4 +1,6 @@
-:root {
+/* 悬浮面板注入在页面 shadow root 内,变量挂在 :host 才能被面板内容解析;
+   独立窗口页面(entrypoints/panel)是 light DOM,同一份变量挂在 :root 上。 */
+:host, :root {
   /* color */
   --color-primary: #cc785c;
   --color-primary-active: #a9583e;

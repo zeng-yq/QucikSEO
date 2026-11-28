@@ -2,7 +2,11 @@
  * Background service worker。
  *
  * 职责：
- *  - 点击工具栏图标打开 sidepanel（MV3 sidePanel API）。
+ *  - 点击工具栏图标 → 切换悬浮面板的折叠状态(所有标签页同步)。当前页没有面板时先补注入;
+ *    页面不允许注入(chrome://、Web Store、新标签页等)时打开独立窗口承载面板。
+ *    处理逻辑见 lib/float-panel/toolbar.ts。
+ *  - 扩展安装/更新/重新加载后,给已打开的标签页补注入悬浮面板。
+ *  - Similarweb 工具箱：RDAP 域名注册日期查询 + 外链 Excel 导出（本地组件）。
  *  - Google 搜索地理位置伪装：启动/安装时按 storage 重建 sessionRules；
  *    UI 切换（写 'kw-tools:geo'）→ storage.onChanged → 实时增删规则 + 清 UULE。
  *    默认 storage 为空 → getGeoPref 返回 'US' → 即默认开启美国。
@@ -10,10 +14,22 @@
  */
 
 import { getGeoPref, applyGeo, resolveGeo, GEO_STORAGE_KEY, DEFAULT_GEO_CODE, type GeoCode } from '../lib/quicksearch/geo';
+import { handleToolbarClick, injectPanelIntoOpenTabs } from '../lib/float-panel/toolbar';
+import { registerWhoisLookup } from '../lib/sim/rdap';
+import { registerBacklinksExport } from '../lib/sim/backlinks-export';
 
 export default defineBackground(() => {
-  // 点击工具栏图标打开 sidepanel（MV3 sidePanel API）。失败静默：旧 Chrome 无此 API。
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  chrome.action.onClicked.addListener((tab) => {
+    if (tab.id == null) return;
+    void handleToolbarClick(tab.id);
+  });
+
+  chrome.runtime.onInstalled.addListener(() => {
+    void injectPanelIntoOpenTabs();
+  });
+
+  registerWhoisLookup();
+  registerBacklinksExport();
 
   chrome.runtime.onStartup.addListener(initGeo);
   chrome.runtime.onInstalled.addListener(initGeo);

@@ -98,6 +98,7 @@ export default function FavoriteSites() {
   }
 
   // 两列等分网格;minWidth:0 解除 grid item 默认 min-content 下限,避免长名撑宽列。
+  // 瓷片高度交给网格行:同一行里折行的长名字会把两个瓷片一起撑高,保持等高对齐。
   const gridStyle: React.CSSProperties = {
     display: 'grid',
     gridTemplateColumns: '1fr 1fr',
@@ -115,7 +116,10 @@ export default function FavoriteSites() {
                 key={l.id}
                 variant="secondary"
                 onClick={() => open(l.url)}
-                style={{ minWidth: 0, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}
+                style={{
+                  minWidth: 0, width: '100%', height: 'auto', minHeight: 32, padding: '0 12px',
+                  display: 'flex', alignItems: 'center', justifyContent: 'flex-start',
+                }}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   {l.logo

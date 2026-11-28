@@ -7,9 +7,9 @@
     "baseUrl": ".",
     "paths": {
       "@lib/*": ["lib/*"],
-      "@components/*": ["entrypoints/sidepanel/components/*"],
-      "@pages/*": ["entrypoints/sidepanel/pages/*"],
-      "@hooks/*": ["entrypoints/sidepanel/hooks/*"]
+      "@components/*": ["entrypoints/float-panel.content/components/*"],
+      "@pages/*": ["entrypoints/float-panel.content/pages/*"],
+      "@hooks/*": ["entrypoints/float-panel.content/hooks/*"]
     }
   }
 }

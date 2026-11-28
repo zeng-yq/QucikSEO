@@ -1,0 +1,31 @@
+/* sim.3ue.co 报表表格的高亮标注(页面级 CSS,注入站点而非 shadow 内)。 */
+tr[data-sim-new-keyword-match] > td {
+  box-shadow: inset 0 1px #ef7566, inset 0 -1px #ef7566 !important;
+  background-color: #fff3ed !important;
+}
+
+tr[data-sim-new-keyword-selected] > td {
+  box-shadow: inset 0 2px #c34231, inset 0 -2px #c34231 !important;
+  background-color: #ffe5db !important;
+}
+
+[data-automation-column-key="Domain"][data-sim-whois-match] {
+  outline: 2px solid #bd454e;
+  outline-offset: -2px;
+  border-radius: 4px;
+  background-color: #fff4f5 !important;
+}
+
+[data-sim-whois-date] {
+  display: inline-block;
+  flex: 0 0 auto;
+  margin: 0 5px;
+  color: #55627b;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-sim-whois-match] [data-sim-whois-date] {
+  color: #9d3040;
+  font-weight: 650;
+}

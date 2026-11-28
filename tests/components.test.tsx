@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import Button from '../entrypoints/sidepanel/components/Button';
-import Card from '../entrypoints/sidepanel/components/Card';
+import Button from '../entrypoints/float-panel.content/components/Button';
+import Card from '../entrypoints/float-panel.content/components/Card';
 
 describe('Button', () => {
   it('渲染子节点并响应点击', () => {

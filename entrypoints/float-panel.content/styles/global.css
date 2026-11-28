@@ -1,0 +1,239 @@
+/* 不再 @import fontsource:面板注入页面 shadow root,字体文件 URL 会相对页面解析而失效,
+   直接用 tokens 里 Inter 之后跟随的系统字体栈即可。 */
+@import './tokens.css';
+
+/* all: initial 隔离宿主页面样式,再自带字体与配色。 */
+:host {
+  all: initial;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+
+h1, h2, h3 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  color: var(--color-ink);
+  margin: 0;
+}
+
+button { font-family: var(--font-sans); cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* 面板外壳 */
+.qs-shell {
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-canvas);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+.qs-shell__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xxs);
+  padding: 8px 8px 8px 10px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+.qs-shell__header[data-draggable="true"] { cursor: grab; user-select: none; touch-action: none; }
+.qs-shell__header[data-dragging="true"] { cursor: grabbing; }
+.qs-shell__button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  transition: background .12s ease, color .12s ease;
+}
+.qs-shell__button:hover { background: var(--color-surface-card); color: var(--color-ink); }
+.qs-shell__body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 折叠后的悬浮球:贴在面板右上角,点击展开,按住可拖动 */
+.qs-ball {
+  position: fixed;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(20, 20, 19, 0.08);
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: 0 8px 20px rgba(8, 14, 60, 0.22);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: transform .12s ease, background-color .12s ease;
+}
+.qs-ball:hover { background: var(--color-primary-active); transform: scale(1.06); }
+.qs-ball[data-dragging="true"] { cursor: grabbing; transform: scale(1.02); }
+.qs-ball__logo { display: block; width: 24px; height: 24px; pointer-events: none; }
+
+/* Similarweb 工具箱 */
+.sim { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sim__pane { display: flex; flex-direction: column; flex: 1; min-height: 0; border-top: 1px solid var(--color-hairline); }
+
+/* 顶部滑块开关:当前页面是哪种报表就自动滑到对应一档;点击只切换下方操作区 */
+.sim-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: var(--space-sm) var(--space-md) 0;
+  padding: 3px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-soft);
+}
+.sim-switch__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--color-canvas);
+  box-shadow: 0 1px 3px rgba(8, 14, 60, 0.10);
+  transition: transform .15s ease;
+}
+.sim-switch__thumb[data-position="right"] { transform: translateX(100%); }
+.sim-switch__option {
+  position: relative;
+  z-index: 1;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color .15s ease;
+}
+.sim-switch__option:hover { color: var(--color-body); }
+.sim-switch__option.is-active { color: var(--color-primary); font-weight: 600; }
+
+/* 操作区顶部的「当前页面不可提取」类提示 */
+.sim-blocked { margin: 0; padding: var(--space-xxs) var(--space-md) 0; font-size: 12px; line-height: 1.6; color: var(--color-warning); }
+
+/* 一行三个工具按钮:能用的高亮成主色,不能用显示「打开 XX 报表」 */
+.sim-tools { display: flex; gap: var(--space-xxs); }
+.sim-tool {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--space-xxs);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--color-canvas);
+  color: var(--color-body);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.sim-tool:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary-active); }
+.sim-tool:disabled { cursor: default; color: var(--color-muted-soft); }
+.sim-tool--ready:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+.sim-tool--ready:not(:disabled):hover { background: var(--color-primary-active); border-color: var(--color-primary-active); }
+
+/* 头部左侧导航:常用网站 / Similarweb,每项一个专属 logo */
+.side-nav {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.side-nav__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease;
+}
+.side-nav__item:hover { background: var(--color-surface-card); color: var(--color-ink); }
+.side-nav__item.is-active {
+  background: var(--color-surface-cream-strong);
+  color: var(--color-primary);
+  font-weight: 500;
+}
+.side-nav__icon { display: inline-flex; flex-shrink: 0; line-height: 0; }
+.side-nav__icon img { display: block; width: 16px; height: 16px; object-fit: contain; }
+.side-nav__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 工具入口瓦片(ToolPanel 内网格单元) */
+.tool-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: var(--color-surface-card);
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background .12s ease;
+}
+.tool-card:hover { background: var(--color-surface-cream-strong); }
+.tool-card.is-disabled { cursor: not-allowed; }
+.tool-card.is-disabled:hover { background: var(--color-surface-card); }
+.tool-card__icon { display: inline-flex; color: var(--color-primary); line-height: 0; }
+.tool-card__title { display: block; font-size: 13px; font-weight: 500; color: var(--color-ink); }
+.tool-card__subtitle { display: block; font-size: 11px; color: var(--color-muted); margin-top: 1px; }
+
+/* 平台开关 chip */
+.platform-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+.platform-chip:hover { background: var(--color-surface-card); }
+.platform-chip.is-active {
+  background: var(--color-surface-cream-strong);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}

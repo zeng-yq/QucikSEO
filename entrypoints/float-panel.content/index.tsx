@@ -1,0 +1,28 @@
+import { createRoot } from 'react-dom/client';
+import { defineContentScript } from 'wxt/utils/define-content-script';
+import PanelRoot from './PanelRoot';
+import { registerPanelPingResponder } from '@lib/float-panel/messages';
+// ?inline 取编译后的 CSS 字符串,注入 shadow root,实现样式与页面完全隔离。
+import panelCss from './styles/global.css?inline';
+
+/**
+ * 全站注入的悬浮面板(content script + Shadow DOM)。
+ * 常驻显示;折叠状态与位置由所有标签页共享(见 lib/float-panel/prefs.ts)。
+ * background 在补注入前后会用 ping 消息探测面板是否已挂载。
+ */
+export default defineContentScript({
+  matches: ['<all_urls>'],
+  runAt: 'document_idle',
+  main() {
+    if (document.getElementById('quickseo-float-panel')) return; // 防重复注入
+    const host = document.createElement('div');
+    host.id = 'quickseo-float-panel';
+    const shadow = host.attachShadow({ mode: 'open' });
+    const style = document.createElement('style');
+    style.textContent = panelCss;
+    shadow.append(style);
+    document.documentElement.append(host);
+    createRoot(shadow).render(<PanelRoot />);
+    registerPanelPingResponder();
+  },
+});

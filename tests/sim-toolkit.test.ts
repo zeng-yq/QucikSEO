@@ -1,0 +1,168 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSimToolkit, type SimToolkit } from '../lib/sim/toolkit';
+import { EXTRACTION_SETTINGS_STORAGE_KEY } from '../lib/sim/extraction-settings';
+import { PRELOAD_START_EVENT } from '../lib/sim/events';
+import { SIM_ORIGIN } from '../lib/sim/routes';
+
+// 手动打开的关键词报表入口形态(28 天、不带 key)
+const KEYWORD_REPORT_ENTRY = `${SIM_ORIGIN}/#/organicsearch/pageAnalysis/website-keyword-v2/*/999/28d`;
+
+function mount(): { toolkit: SimToolkit; shadow: ShadowRoot } {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const toolkit = createSimToolkit(host, { onCollapse() {} });
+  return { toolkit, shadow: host.shadowRoot! };
+}
+
+function hiddenPanes(shadow: ShadowRoot): string[] {
+  return ['keywords-pane', 'whois-pane', 'backlinks-pane'].filter((id) => shadow.getElementById(id)!.hidden);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+describe('createSimToolkit', () => {
+  it('初始时三个操作区全部隐藏', () => {
+    const { shadow } = mount();
+    expect(hiddenPanes(shadow)).toEqual(['keywords-pane', 'whois-pane', 'backlinks-pane']);
+  });
+
+  it('showTool 一次只显示指定的操作区;传 null 全部隐藏', () => {
+    const { toolkit, shadow } = mount();
+    toolkit.showTool('whois');
+    expect(hiddenPanes(shadow)).toEqual(['keywords-pane', 'backlinks-pane']);
+    toolkit.showTool('backlinks');
+    expect(hiddenPanes(shadow)).toEqual(['keywords-pane', 'whois-pane']);
+    toolkit.showTool(null);
+    expect(hiddenPanes(shadow)).toEqual(['keywords-pane', 'whois-pane', 'backlinks-pane']);
+  });
+
+  it('齿轮开关打开提取设置弹窗;点背景或 × 关闭', () => {
+    const { toolkit, shadow } = mount();
+    const toggle = shadow.getElementById('settings-toggle')!;
+    const backdrop = shadow.getElementById('settings-backdrop')!;
+    expect(backdrop.hidden).toBe(true);
+    toggle.click();
+    expect(backdrop.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    backdrop.click();
+    expect(backdrop.hidden).toBe(true);
+    toggle.click();
+    (shadow.getElementById('settings-close') as HTMLButtonElement).click();
+    expect(backdrop.hidden).toBe(true);
+    toolkit.destroy();
+  });
+
+  it('挂载时读入保存的提取设置', async () => {
+    await chrome.storage.local.set({
+      [EXTRACTION_SETTINGS_STORAGE_KEY]: { threshold: 5, minimumRecent: 1000, maximumPages: 8 },
+    });
+    const { toolkit, shadow } = mount();
+    const value = (id: string) => (shadow.getElementById(id) as HTMLInputElement).value;
+    // 等挂载时异步读入设置的链路走完
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(value('threshold')).toBe('5');
+    expect(value('minimum-recent')).toBe('1000');
+    expect(value('maximum-pages')).toBe('8');
+    toolkit.destroy();
+  });
+
+  it('修改设置输入后保存到扩展本地', async () => {
+    const { toolkit, shadow } = mount();
+    await Promise.resolve();
+    const pages = shadow.getElementById('maximum-pages') as HTMLInputElement;
+    pages.value = '7';
+    pages.dispatchEvent(new Event('change'));
+    const stored = await chrome.storage.local.get(EXTRACTION_SETTINGS_STORAGE_KEY);
+    expect(stored[EXTRACTION_SETTINGS_STORAGE_KEY]).toEqual({ threshold: 3, minimumRecent: null, maximumPages: 7 });
+    toolkit.destroy();
+  });
+
+  describe('预读遵守「提取前页数」', () => {
+    /** 收集预读请求(面板 → 捕获脚本的 START 事件)。 */
+    function collectPreloadStarts(): Array<Record<string, unknown>> {
+      const starts: Array<Record<string, unknown>> = [];
+      document.addEventListener(PRELOAD_START_EVENT, (event) => {
+        starts.push((event as CustomEvent<Record<string, unknown>>).detail);
+      });
+      return starts;
+    }
+
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('关键词报表上自动预读,带上「提取前页数」设置', async () => {
+      vi.stubGlobal('location', new URL(KEYWORD_REPORT_ENTRY));
+      const starts = collectPreloadStarts();
+      const { toolkit } = mount();
+      await tick();
+      expect(starts).toHaveLength(1);
+      expect(starts[0]).toMatchObject({ maximumPages: 3 });
+      toolkit.destroy();
+    });
+
+    it('改「提取前页数」后按新上限重新预读', async () => {
+      vi.stubGlobal('location', new URL(KEYWORD_REPORT_ENTRY));
+      const starts = collectPreloadStarts();
+      const { toolkit, shadow } = mount();
+      await tick();
+      expect(starts).toHaveLength(1);
+      const pages = shadow.getElementById('maximum-pages') as HTMLInputElement;
+      pages.value = '7';
+      pages.dispatchEvent(new Event('change'));
+      await tick();
+      expect(starts).toHaveLength(2);
+      expect(starts[1]).toMatchObject({ maximumPages: 7 });
+      toolkit.destroy();
+    });
+
+    it('留空页数 → 预读全部页(null)', async () => {
+      vi.stubGlobal('location', new URL(KEYWORD_REPORT_ENTRY));
+      const starts = collectPreloadStarts();
+      const { toolkit, shadow } = mount();
+      await tick();
+      const pages = shadow.getElementById('maximum-pages') as HTMLInputElement;
+      pages.value = '';
+      pages.dispatchEvent(new Event('change'));
+      await tick();
+      expect(starts.at(-1)).toMatchObject({ maximumPages: null });
+      toolkit.destroy();
+    });
+  });
+
+  it('不在 sim.3ue.co:不监听路由变化', () => {
+    const { toolkit } = mount();
+    const listener = vi.fn();
+    toolkit.onRouteChange(listener);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(listener).not.toHaveBeenCalled();
+    toolkit.destroy();
+  });
+
+  it('在 sim.3ue.co:路由变化时通知订阅者;取消订阅或销毁后不再通知', () => {
+    vi.stubGlobal('location', new URL(KEYWORD_REPORT_ENTRY));
+    const { toolkit } = mount();
+    const listener = vi.fn();
+    const unsubscribe = toolkit.onRouteChange(listener);
+    const second = vi.fn();
+    toolkit.onRouteChange(second);
+
+    location.hash = '#/activation/home';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(listener).toHaveBeenLastCalledWith(`${SIM_ORIGIN}/#/activation/home`);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    location.hash = '#/digitalsuite/acquisition/backlinks/overview/999/';
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+
+    toolkit.destroy();
+    location.hash = '#/activation/home';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+});

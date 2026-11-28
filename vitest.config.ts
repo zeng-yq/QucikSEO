@@ -12,9 +12,9 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, '.'),
       '@lib': path.resolve(__dirname, 'lib'),
-      '@components': path.resolve(__dirname, 'entrypoints/sidepanel/components'),
-      '@pages': path.resolve(__dirname, 'entrypoints/sidepanel/pages'),
-      '@hooks': path.resolve(__dirname, 'entrypoints/sidepanel/hooks'),
+      '@components': path.resolve(__dirname, 'entrypoints/float-panel.content/components'),
+      '@pages': path.resolve(__dirname, 'entrypoints/float-panel.content/pages'),
+      '@hooks': path.resolve(__dirname, 'entrypoints/float-panel.content/hooks'),
     },
   },
 });

@@ -4,11 +4,9 @@ import {
   resolveGeo,
   applyGeo,
   getGeoPref,
-  setGeoPref,
   GEO_REGIONS,
   GEO_STORAGE_KEY,
   DEFAULT_GEO_CODE,
-  GEO_OFF,
 } from '../lib/quicksearch/geo';
 
 describe('encodeXGeo', () => {
@@ -31,7 +29,7 @@ describe('resolveGeo', () => {
     expect(resolveGeo('JP')?.code).toBe('JP');
   });
   it('OFF / undefined / 未知 code 返回 null', () => {
-    expect(resolveGeo(GEO_OFF)).toBeNull();
+    expect(resolveGeo('OFF')).toBeNull();
     expect(resolveGeo(undefined)).toBeNull();
     expect(resolveGeo('XX')).toBeNull();
   });
@@ -52,9 +50,8 @@ describe('GEO_REGIONS 数据完整性', () => {
       expect(r.lng).toBeLessThanOrEqual(180);
     }
   });
-  it('默认值与关闭值常量', () => {
+  it('默认值常量', () => {
     expect(DEFAULT_GEO_CODE).toBe('US');
-    expect(GEO_OFF).toBe('OFF');
   });
 });
 
@@ -131,14 +128,6 @@ describe('geo pref storage', () => {
 
   it('空 storage → 默认 US', async () => {
     expect(await getGeoPref()).toEqual({ code: 'US' });
-  });
-
-  it('setGeoPref 后 getGeoPref 返回新值，且写入含 ts', async () => {
-    await setGeoPref('DE');
-    expect(await getGeoPref()).toEqual({ code: 'DE' });
-    const items = (await chrome.storage.local.get(GEO_STORAGE_KEY)) as Record<string, { code: string; ts: number }>;
-    expect(items[GEO_STORAGE_KEY].code).toBe('DE');
-    expect(typeof items[GEO_STORAGE_KEY].ts).toBe('number');
   });
 
   it('脏数据（无 code 字段）→ 回落默认 US', async () => {

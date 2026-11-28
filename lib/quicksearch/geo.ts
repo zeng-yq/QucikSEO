@@ -34,7 +34,8 @@ export const GEO_REGIONS: GeoRegion[] = COUNTRIES.map((c) => ({
 }));
 
 export const DEFAULT_GEO_CODE: GeoCode = 'US';
-export const GEO_OFF: GeoCode = 'OFF';
+/** 关闭伪装的偏好值（仅作字面量约定，UI 已移除切换入口）。 */
+const GEO_OFF = 'OFF';
 
 /** UULE 编码：lat/lng × 1e7 → proto-text → base64，前缀 "a "。移植自 gslocation genUULE()。 */
 export function encodeXGeo(lat: number, lng: number): string {
@@ -113,9 +114,4 @@ export async function getGeoPref(): Promise<{ code: GeoCode }> {
   const items = (await chrome.storage.local.get(GEO_STORAGE_KEY)) as Record<string, Partial<GeoPref> | undefined>;
   const code = items[GEO_STORAGE_KEY]?.code;
   return { code: code ?? DEFAULT_GEO_CODE };
-}
-
-/** 写入位置偏好（含时间戳）。 */
-export async function setGeoPref(code: GeoCode): Promise<void> {
-  await chrome.storage.local.set({ [GEO_STORAGE_KEY]: { code, ts: Date.now() } satisfies GeoPref });
 }

@@ -6,7 +6,7 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'QuickSEO',
-    description: 'SEO 快捷工具集合：GSC/Bing 批量提交 + Ahrefs KD 查询',
+    description: 'SEO 常用站点快捷导航',
     permissions: ['tabs', 'sidePanel', 'storage', 'declarativeNetRequestWithHostAccess', 'cookies'],
     host_permissions: ['https://www.bing.com/*', 'https://ahrefs.com/*', '<all_urls>'],
     action: {

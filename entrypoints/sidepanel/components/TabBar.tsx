@@ -1,9 +1,8 @@
-export type Tab = 'site' | 'keyword' | 'rankings';
+export type Tab = 'sites' | 'tmp';
 
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'site', label: '网站工具' },
-  { key: 'keyword', label: '关键词工具' },
-  { key: 'rankings', label: '常用榜单' },
+  { key: 'sites', label: '常用网站' },
+  { key: 'tmp', label: 'tmp' },
 ];
 
 export default function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {

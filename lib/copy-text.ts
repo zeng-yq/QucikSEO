@@ -1,9 +1,22 @@
 /**
- * 剪贴板写入:在给定 shadow root 里放一个临时 textarea 走 execCommand。
- * 面板环境不可依赖 navigator.clipboard(非安全上下文 / 无用户手势授权时会抛错)。
+ * 剪贴板写入:优先 navigator.clipboard(异步、官方 API);
+ * 不可用或被拒(非安全上下文 / 文档失焦 / 无授权)时,退回给定 shadow root 里
+ * 放临时 textarea 走 execCommand 的旧路径。
  */
 
-export function copyTextViaShadow(shadow: ShadowRoot, text: string): boolean {
+export async function copyTextViaShadow(shadow: ShadowRoot, text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 落到 execCommand 兜底
+    }
+  }
+  return copyTextViaExecCommand(shadow, text);
+}
+
+function copyTextViaExecCommand(shadow: ShadowRoot, text: string): boolean {
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.style.cssText = 'position:fixed;opacity:0;pointer-events:none';

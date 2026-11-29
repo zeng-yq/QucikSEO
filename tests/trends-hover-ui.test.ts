@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mountHoverButton, destroyHoverButton, isHoverButton } from '../lib/trends/hover-ui';
 
+/** 按钮渲染在宿主 div 的 shadow root 里,与页面样式隔离。 */
+function findButton(): HTMLButtonElement {
+  const host = document.getElementById('autoseo-trends-ask-host');
+  return host?.shadowRoot?.getElementById('autoseo-trends-ask-gemini') as HTMLButtonElement;
+}
+
 describe('trends hover ui', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
@@ -13,7 +19,7 @@ describe('trends hover ui', () => {
     vi.unstubAllGlobals();
   });
 
-  it('mountHoverButton 创建固定定位按钮并显示', () => {
+  it('mountHoverButton 创建固定定位按钮并显示;按钮在 shadow root 里且 isHoverButton 认按钮与宿主', () => {
     const anchor = document.createElement('span');
     anchor.textContent = 'apple';
     document.body.appendChild(anchor);
@@ -21,12 +27,14 @@ describe('trends hover ui', () => {
     const onAsk = vi.fn();
     mountHoverButton(anchor, onAsk);
 
-    const btn = document.getElementById('autoseo-trends-ask-gemini') as HTMLButtonElement;
+    const btn = findButton();
     expect(btn).toBeInTheDocument();
-    expect(btn?.style.display).toBe('block');
-    expect(btn?.style.position).toBe('fixed');
-    expect(btn?.textContent).toBe('问 Gemini');
+    expect(btn.style.display).toBe('block');
+    expect(btn.textContent).toBe('问 Gemini');
+    // shadow 内的真实按钮与重定向后的宿主都被 isHoverButton 识别
     expect(isHoverButton(btn)).toBe(true);
+    expect(isHoverButton(document.getElementById('autoseo-trends-ask-host'))).toBe(true);
+    expect(isHoverButton(anchor)).toBe(false);
   });
 
   it('点击按钮触发 onAsk', () => {
@@ -35,8 +43,7 @@ describe('trends hover ui', () => {
     const onAsk = vi.fn();
     mountHoverButton(anchor, onAsk);
 
-    const btn = document.getElementById('autoseo-trends-ask-gemini') as HTMLButtonElement;
-    btn.click();
+    findButton().click();
     expect(onAsk).toHaveBeenCalledTimes(1);
   });
 
@@ -46,8 +53,7 @@ describe('trends hover ui', () => {
     mountHoverButton(anchor, () => {});
 
     destroyHoverButton();
-    const btn = document.getElementById('autoseo-trends-ask-gemini') as HTMLButtonElement;
-    expect(btn?.style.display).toBe('none');
+    expect(findButton().style.display).toBe('none');
   });
 
   it('按钮默认渲染在关键词右侧', () => {
@@ -60,8 +66,7 @@ describe('trends hover ui', () => {
     anchor.getBoundingClientRect = () => rect;
 
     mountHoverButton(anchor, () => {});
-    const btn = document.getElementById('autoseo-trends-ask-gemini') as HTMLButtonElement;
-    const left = parseInt(btn.style.left ?? '0', 10);
+    const left = parseInt(findButton().style.left ?? '0', 10);
     expect(left).toBeGreaterThanOrEqual(rect.right);
   });
 });

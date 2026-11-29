@@ -56,11 +56,8 @@ export function isKeywordElement(el: HTMLElement): boolean {
 export function findKeywordAnchor(start: HTMLElement): HTMLElement | null {
   if (!start || start === document.body || start === document.documentElement) return null;
 
-  // 排除按钮、链接等控件本身，避免 hover 在删除按钮上时误触发。
-  if (start.closest('button, a, [role="button"], [role="link"]')) {
-    const self = start.closest('button, a, [role="button"], [role="link"]') as HTMLElement;
-    if (self === start || self.contains(start)) return null;
-  }
+  // 排除按钮、链接等控件本身(start 或其祖先命中即排除),避免 hover 在删除按钮上时误触发。
+  if (start.closest('button, a, [role="button"], [role="link"]')) return null;
 
   // 1) 本身就是关键词输入框。
   if (isTrendsKeywordInput(start)) return start;

@@ -53,7 +53,7 @@ export default function SimToolkit({ onPeek }: SimToolkitProps) {
 
   const [route, setRoute] = useState<SimRoute>(() => parseSimRoute(location.href));
   // 滑块档位与下方操作区;backlinks 没有档位,由路由识别直接打开。
-  const [activeTool, setActiveTool] = useState<SimTool | null>(() => initialTool(parseSimRoute(location.href)));
+  const [activeTool, setActiveTool] = useState<SimTool | null>(() => initialTool(route));
 
   useEffect(() => {
     const toolkit = createSimToolkit(containerRef.current!, { onCollapse: () => onPeekRef.current() });

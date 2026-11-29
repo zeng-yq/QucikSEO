@@ -160,11 +160,11 @@ export function preloadKeywordPages(
     }
 
     function done(event: Event) {
-      const detail = (event as CustomEvent<{ id?: string; pages?: KeywordRow[][] | null }>).detail;
+      const detail = (event as CustomEvent<{ id?: string; pages?: KeywordRow[][] | null; error?: string }>).detail;
       if (detail?.id !== id) return;
       cleanUp();
       if (Array.isArray(detail.pages)) resolve(detail.pages);
-      else reject(new Error('关键词预读暂不可用。'));
+      else reject(new Error(detail.error || '关键词预读暂不可用。'));
     }
 
     const timer = setTimeout(abort, 90000);

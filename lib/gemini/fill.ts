@@ -45,6 +45,18 @@ function findSendButton(): HTMLElement | null {
   ) as HTMLElement | null;
 }
 
+/** contenteditable 编辑器(Gemini 用 Lexical):execCommand 走编辑器指令,才会进框架的数据模型。 */
+function setContentEditableValue(el: Element, value: string): void {
+  (el as HTMLElement).focus();
+  const selection = window.getSelection();
+  selection?.selectAllChildren(el);
+  if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, value)) return;
+  // execCommand 不可用时退回直接写文本并派发 input;受控编辑器可能感知不到,但聊胜于无
+  selection?.selectAllChildren(el);
+  el.textContent = value;
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, data: value }));
+}
+
 /** 设置输入值并触发 React / 框架能感知的事件。 */
 function setInputValue(el: Element, value: string): void {
   if (el.tagName.toLowerCase() === 'textarea' && el instanceof HTMLTextAreaElement) {
@@ -60,44 +72,80 @@ function setInputValue(el: Element, value: string): void {
     return;
   }
 
-  // contenteditable 兜底
-  el.textContent = value;
-  el.dispatchEvent(new InputEvent('input', { bubbles: true, data: value }));
+  setContentEditableValue(el, value);
 }
 
-/** 读取 URL 中的 prompt 参数并消费它，防止刷新后重复提交。 */
-function consumePrompt(): string | null {
-  const params = new URLSearchParams(location.search);
-  const prompt = params.get(PROMPT_PARAM);
-  if (!prompt) return null;
+/** 只读 URL 里的 prompt 参数,不动地址栏。 */
+function peekPrompt(): string | null {
+  return new URLSearchParams(location.search).get(PROMPT_PARAM);
+}
 
+/** 从地址栏移除 prompt 参数,防止刷新后重复提交。 */
+function consumePrompt(): void {
+  const params = new URLSearchParams(location.search);
+  if (!params.has(PROMPT_PARAM)) return;
   params.delete(PROMPT_PARAM);
   const query = params.toString();
-  const newUrl = `${location.pathname}${query ? `?${query}` : ''}${location.hash}`;
-  history.replaceState(null, '', newUrl);
-  return prompt;
+  history.replaceState(null, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+}
+
+/** 页面顶部显示一条自动消失的错误提示,避免静默失败。 */
+function showNotice(text: string): void {
+  const notice = document.createElement('div');
+  notice.textContent = text;
+  notice.style.cssText = [
+    'position:fixed',
+    'top:12px',
+    'left:50%',
+    'transform:translateX(-50%)',
+    'z-index:2147483647',
+    'padding:8px 14px',
+    'font:13px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+    'color:#fff',
+    'background:#c5221f',
+    'border-radius:6px',
+    'box-shadow:0 4px 12px rgba(0,0,0,0.24)',
+  ].join(';');
+  document.body.append(notice);
+  window.setTimeout(() => notice.remove(), 6000);
 }
 
 export async function autoFillFromUrl(): Promise<void> {
-  const prompt = consumePrompt();
+  const prompt = peekPrompt();
   if (!prompt) return;
+  consumePrompt();
 
   // 等待输入框出现；Gemini 是 SPA，textarea 可能延迟渲染。
+  // 裸 'textarea' 会匹配页面里任意文本框,这里限定在 Gemini 自己的组件里。
   const input = await waitForElement([
     'textarea[data-test-id="input-text"]',
     'textarea[placeholder*="Ask" i]',
     'textarea[aria-label*="Ask" i]',
-    'textarea',
+    'rich-textarea textarea',
     '[contenteditable="true"][role="textbox"]',
     '[contenteditable="true"]',
   ]);
-  if (!input) return;
+  if (!input) {
+    // 失败时把参数放回地址栏,用户刷新即可重试
+    const params = new URLSearchParams(location.search);
+    params.set(PROMPT_PARAM, prompt);
+    history.replaceState(null, '', `${location.pathname}?${params.toString()}${location.hash}`);
+    showNotice('QuickSEO:未找到 Gemini 输入框,prompt 参数已保留在地址栏,刷新后重试。');
+    return;
+  }
 
   setInputValue(input, prompt);
 
   // 稍微延迟再点发送，让框架完成状态更新。
   window.setTimeout(() => {
     const sendBtn = findSendButton();
-    sendBtn?.click();
+    if (!sendBtn) {
+      const params = new URLSearchParams(location.search);
+      params.set(PROMPT_PARAM, prompt);
+      history.replaceState(null, '', `${location.pathname}?${params.toString()}${location.hash}`);
+      showNotice('QuickSEO:未找到发送按钮,prompt 已填入,参数保留在地址栏,可手动发送。');
+      return;
+    }
+    sendBtn.click();
   }, 100);
 }

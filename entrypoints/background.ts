@@ -31,8 +31,17 @@ export default defineBackground(() => {
   registerWhoisLookup();
   registerBacklinksExport();
 
-  chrome.runtime.onStartup.addListener(initGeo);
-  chrome.runtime.onInstalled.addListener(initGeo);
+  /** applyGeo 失败(规则更新/cookie 清理被拒)时的统一日志出口,避免 unhandled rejection 让伪装静默失效。 */
+  function reportGeoError(context: string): (error: unknown) => void {
+    return (error: unknown) => console.warn(`QuickSEO: ${context}`, error);
+  }
+
+  chrome.runtime.onStartup.addListener(() => {
+    void initGeo().catch(reportGeoError('初始化 Google 地理位置伪装失败。'));
+  });
+  chrome.runtime.onInstalled.addListener(() => {
+    void initGeo().catch(reportGeoError('初始化 Google 地理位置伪装失败。'));
+  });
   async function initGeo(): Promise<void> {
     const { code } = await getGeoPref();
     await applyGeo(resolveGeo(code));
@@ -41,6 +50,6 @@ export default defineBackground(() => {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[GEO_STORAGE_KEY]) return;
     const code = (changes[GEO_STORAGE_KEY].newValue as { code?: GeoCode } | undefined)?.code ?? DEFAULT_GEO_CODE;
-    void applyGeo(resolveGeo(code));
+    void applyGeo(resolveGeo(code)).catch(reportGeoError('更新 Google 地理位置伪装失败。'));
   });
 });

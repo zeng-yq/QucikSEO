@@ -11,6 +11,7 @@ import {
   BACKLINKS_CAPTURE_BYTES_EVENT, BACKLINKS_CAPTURE_READ_EVENT, BACKLINKS_CAPTURE_START_EVENT, BACKLINKS_CAPTURE_STOP_EVENT,
   PRELOAD_CANCEL_EVENT, PRELOAD_DONE_EVENT, PRELOAD_PROGRESS_EVENT, PRELOAD_START_EVENT,
 } from '../lib/sim/events';
+import { keywordReportPattern } from '../lib/sim/rules';
 // 页面级高亮样式:WXT 默认 cssInjectionMode='manifest',会自动写入 manifest 的 css 注入。
 import './sim-rows.css';
 
@@ -29,7 +30,6 @@ interface TablePayload {
 }
 
 const tablePath = '/widgetApi/WebsiteAnalysisV2/WebsiteAnalysis/Table';
-const reportPath = /^#\/organicsearch\/pageAnalysis\/website-keyword-v2\/[^/?]+\/[^/?]+\/28d(?:\?|$)/i;
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 function hookKeywordFetch(): void {
@@ -46,11 +46,22 @@ function hookKeywordFetch(): void {
     if (window.fetch === (installed as unknown as typeof window.fetch)) return;
     const fetchPage = window.fetch;
     installed = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
-      const response = fetchPage.call(this, input as RequestInfo, init);
       const signal = init?.signal;
       const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url;
-      if (href?.includes(tablePath) && !(signal && prefetchSignals.has(signal)) && reportPath.test(location.hash)
-          && String(init?.method ?? (input instanceof Request ? input.method : '')).toUpperCase() === 'POST') {
+      const method = String(init?.method ?? (input instanceof Request ? input.method : '')).toUpperCase();
+      const candidate = Boolean(href?.includes(tablePath)) && !(signal && prefetchSignals.has(signal))
+        && keywordReportPattern.test(location.hash) && method === 'POST';
+      // Request 形式的 body 会在下方原调用中被消费;想之后按页重放,必须先克隆。
+      let replayRequest: Request | null = null;
+      if (candidate && input instanceof Request) {
+        try {
+          replayRequest = input.clone();
+        } catch {
+          // body 不可克隆(已消费)时放弃重放,原调用照常进行
+        }
+      }
+      const response = fetchPage.call(this, input as RequestInfo, init);
+      if (candidate) {
         let url: URL;
         try {
           url = new URL(href, location.href);
@@ -60,12 +71,12 @@ function hookKeywordFetch(): void {
         if (url.pathname === tablePath && ['https://sim.3ue.co', 'https://pro.similarweb.com'].includes(url.origin)) {
           const body = response.then(result => result.ok ? result.clone().json() as Promise<TablePayload> : null).catch(() => null);
           const originInit = init;
-          const originInput = input;
           captured = {
             hash: location.hash, url, body,
             fetchPage: (next, signal2) => {
               prefetchSignals.add(signal2);
-              const request = originInput instanceof Request ? new Request(next, originInput) : next;
+              // 重放只改 URL,method/headers/body 从未消费的克隆取;每次重放再克隆一份,支持翻多页。
+              const request = replayRequest ? new Request(next, replayRequest.clone()) : next;
               return fetchPage.call(window, request, { ...originInit, signal: signal2 });
             },
           };
@@ -152,7 +163,7 @@ function hookKeywordFetch(): void {
   document.addEventListener(PRELOAD_START_EVENT, event => {
     const detail = (event as CustomEvent<{ id?: string; hash?: string; maximumPages?: unknown }>).detail ?? {};
     const { id, hash } = detail;
-    if (typeof id !== 'string' || hash !== location.hash || !reportPath.test(hash)) return;
+    if (typeof id !== 'string' || hash !== location.hash || !keywordReportPattern.test(hash)) return;
     const maximumPages = typeof detail.maximumPages === 'number' && Number.isSafeInteger(detail.maximumPages)
       && detail.maximumPages >= 1
       ? detail.maximumPages
@@ -161,8 +172,14 @@ function hookKeywordFetch(): void {
     observeFetch();
     const job = { id, hash, maximumPages, controller: new AbortController() };
     active = job;
-    preload(job).catch(() => {
-      if (!job.controller.signal.aborted) reportEvent(PRELOAD_DONE_EVENT, { id, pages: null });
+    preload(job).catch((error: unknown) => {
+      // 失败原因随 DONE 事件带回 isolated world,展示在面板状态区
+      if (!job.controller.signal.aborted) {
+        reportEvent(PRELOAD_DONE_EVENT, {
+          id, pages: null,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }).finally(() => {
       if (active === job) active = null;
     });
@@ -209,8 +226,8 @@ function hookExcelCapture(): void {
 
   document.addEventListener(BACKLINKS_CAPTURE_READ_EVENT, async event => {
     const { id, url } = (event as CustomEvent<{ id?: string; url?: string }>).detail ?? {};
-    if (id !== job || Date.now() >= activeUntil) return;
-    const workbook = files.get(url!);
+    if (id !== job || typeof url !== 'string' || Date.now() >= activeUntil) return;
+    const workbook = files.get(url);
     files.clear();
     activeUntil = 0;
     if (!workbook) return;

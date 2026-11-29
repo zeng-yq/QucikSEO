@@ -5,6 +5,7 @@
 
 export const PRELOAD_START_EVENT = 'sim-keywords-preload-start';
 export const PRELOAD_PROGRESS_EVENT = 'sim-keywords-preload-progress';
+/** detail: { id, pages } 成功;{ id, pages: null, error } 失败(error 为展示给用户的原因)。 */
 export const PRELOAD_DONE_EVENT = 'sim-keywords-preload-done';
 export const PRELOAD_CANCEL_EVENT = 'sim-keywords-preload-cancel';
 

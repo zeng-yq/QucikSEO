@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PanelRoot from '../entrypoints/float-panel.content/PanelRoot';
 import { DEFAULT_PANEL_PREFS, PANEL_PREFS_STORAGE_KEY } from '../lib/float-panel/prefs';
+import { setPanelTab } from '../lib/float-panel/tab-selection';
 import { chromeMocks } from './setup';
 
 // Similarweb 工具箱内部是独立的 shadow DOM,另有测试覆盖;这里只关心它对"临时收起面板"的调用。
@@ -22,7 +23,11 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 
-const storedPrefs = async () => (await chrome.storage.local.get(PANEL_PREFS_STORAGE_KEY))[PANEL_PREFS_STORAGE_KEY];
+/** 偏好保存是「读最新值→合并→写回」的异步串行链;断言前先等一拍让写入落地。 */
+const storedPrefs = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return (await chrome.storage.local.get(PANEL_PREFS_STORAGE_KEY))[PANEL_PREFS_STORAGE_KEY];
+};
 const shell = (container: HTMLElement) => container.querySelector<HTMLElement>('.qs-shell')!;
 const ball = () => screen.getByLabelText('展开 QuickSEO');
 
@@ -164,13 +169,16 @@ describe('PanelRoot(悬浮面板)', () => {
     await waitFor(() => expect(shell(container).style.display).toBe('flex'));
   });
 
-  it('记住最近打开的页签', async () => {
-    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, tab: 'sim' } });
+  it('页签由本标签页各自记忆:切换不写全局偏好', async () => {
+    setPanelTab('sim');
     render(<PanelRoot />);
     await screen.findByRole('button', { name: '常用网站' });
     expect(screen.getByRole('button', { name: 'Similarweb' })).toHaveClass('is-active');
     fireEvent.click(screen.getByRole('button', { name: '常用网站' }));
-    expect(await storedPrefs()).toMatchObject({ tab: 'sites' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '常用网站' })).toHaveClass('is-active'));
+    // 页签选择只在本标签页内存里,不落盘
+    expect(await storedPrefs()).toBeUndefined();
+    setPanelTab('sites');
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { applyAutoOpenPrefs, detectAutoOpenTab } from '../lib/float-panel/auto-open';
+import { getPanelTab, setPanelTab } from '../lib/float-panel/tab-selection';
 import { DEFAULT_PANEL_PREFS, PANEL_PREFS_STORAGE_KEY } from '../lib/float-panel/prefs';
 
 const storedPrefs = async () => (await chrome.storage.local.get(PANEL_PREFS_STORAGE_KEY))[PANEL_PREFS_STORAGE_KEY];
@@ -24,28 +25,37 @@ describe('detectAutoOpenTab', () => {
 });
 
 describe('applyAutoOpenPrefs', () => {
-  it('命中页面:展开面板并切到对应页签,保留面板与悬浮球位置', async () => {
+  it('命中页面:本标签页页签切到对应档,面板展开,位置保留且不写 tab 进全局偏好', async () => {
+    setPanelTab('sites');
     await chrome.storage.local.set({
-      [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true, tab: 'sites', panel: { left: 10, top: 20 }, ball: { left: 30, top: 40 } },
+      [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true, panel: { left: 10, top: 20 }, ball: { left: 30, top: 40 } },
     });
     await applyAutoOpenPrefs('https://www.google.com/search?q=seo');
+    expect(getPanelTab()).toBe('google');
     expect(await storedPrefs()).toEqual({
-      collapsed: false, panel: { left: 10, top: 20 }, ball: { left: 30, top: 40 }, tab: 'google',
+      collapsed: false, panel: { left: 10, top: 20 }, ball: { left: 30, top: 40 },
     });
+    setPanelTab('sites');
   });
-  it('页签与折叠状态已就位:不再写 storage', async () => {
-    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, tab: 'sim' } });
+  it('面板已展开:只切本地页签,不再写 storage', async () => {
+    setPanelTab('sites');
+    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS } });
     const setSpy = vi.spyOn(chrome.storage.local, 'set');
     await applyAutoOpenPrefs('https://sim.3ue.co/#/organicsearch/pageAnalysis/website-keyword-v2/united-states/999/28d?key=example.com');
+    expect(getPanelTab()).toBe('sim');
     expect(setSpy).not.toHaveBeenCalled();
     setSpy.mockRestore();
+    setPanelTab('sites');
   });
-  it('非支持页面:不写 storage,偏好原样保留', async () => {
-    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true, tab: 'sim' } });
+  it('非支持页面:不写 storage,也不动本地页签', async () => {
+    setPanelTab('sim');
+    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true } });
     const setSpy = vi.spyOn(chrome.storage.local, 'set');
     await applyAutoOpenPrefs('https://example.com/page');
     expect(setSpy).not.toHaveBeenCalled();
-    expect(await storedPrefs()).toMatchObject({ collapsed: true, tab: 'sim' });
+    expect(getPanelTab()).toBe('sim');
+    expect(await storedPrefs()).toMatchObject({ collapsed: true });
     setSpy.mockRestore();
+    setPanelTab('sites');
   });
 });

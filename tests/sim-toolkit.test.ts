@@ -91,6 +91,8 @@ describe('createSimToolkit', () => {
     const pages = shadow.getElementById('maximum-pages') as HTMLInputElement;
     pages.value = '7';
     pages.dispatchEvent(new Event('change'));
+    // 保存以 storage 最新值为底异步合并,等一拍再读
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const stored = await chrome.storage.local.get(EXTRACTION_SETTINGS_STORAGE_KEY);
     expect(stored[EXTRACTION_SETTINGS_STORAGE_KEY]).toEqual({ threshold: 3, minimumRecent: null, maximumPages: 7 });
     toolkit.destroy();
@@ -106,6 +108,61 @@ describe('createSimToolkit', () => {
     const stored = await chrome.storage.local.get(WHOIS_SETTINGS_STORAGE_KEY);
     expect(stored[WHOIS_SETTINGS_STORAGE_KEY]).toEqual({ months: 8 });
     toolkit.destroy();
+  });
+
+  it('清空「暴涨倍数」不落盘:NaN 不会把已保存的设置顶回默认值', async () => {
+    const { toolkit, shadow } = mount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const threshold = shadow.getElementById('threshold') as HTMLInputElement;
+    threshold.value = '';
+    threshold.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const stored = await chrome.storage.local.get(EXTRACTION_SETTINGS_STORAGE_KEY);
+    expect(stored[EXTRACTION_SETTINGS_STORAGE_KEY]).toBeUndefined();
+    toolkit.destroy();
+  });
+
+  describe('等待后台预读期间', () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('改「提取页数」重建预读后,按钮恢复可用而不是永久禁用', async () => {
+      vi.stubGlobal('location', new URL(KEYWORD_REPORT_ENTRY));
+      const { toolkit, shadow } = mount();
+      await tick();
+      const extract = shadow.getElementById('extract') as HTMLButtonElement;
+      const cancel = shadow.getElementById('cancel') as HTMLButtonElement;
+      const pages = shadow.getElementById('maximum-pages') as HTMLInputElement;
+      extract.click();
+      await tick();
+      // 等待预读中:按钮组禁用,「停止」顶替「提取新词」
+      expect(extract.disabled).toBe(true);
+      expect(extract.hidden).toBe(true);
+      expect(cancel.hidden).toBe(false);
+      pages.value = '7';
+      pages.dispatchEvent(new Event('change'));
+      await tick();
+      expect(extract.disabled).toBe(false);
+      expect(extract.hidden).toBe(false);
+      expect(cancel.hidden).toBe(true);
+      toolkit.destroy();
+    });
+
+    it('点「停止」中止预读,按钮恢复且提示可直接读取报表', async () => {
+      vi.stubGlobal('location', new URL(KEYWORD_REPORT_ENTRY));
+      const { toolkit, shadow } = mount();
+      await tick();
+      const extract = shadow.getElementById('extract') as HTMLButtonElement;
+      const cancel = shadow.getElementById('cancel') as HTMLButtonElement;
+      extract.click();
+      await tick();
+      cancel.click();
+      await tick();
+      expect(extract.disabled).toBe(false);
+      expect(extract.hidden).toBe(false);
+      expect(cancel.hidden).toBe(true);
+      expect(shadow.getElementById('status')!.textContent).toContain('已停止后台准备');
+      toolkit.destroy();
+    });
   });
 
   describe('预读遵守「提取前页数」', () => {

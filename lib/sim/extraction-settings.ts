@@ -3,6 +3,8 @@
  * 所有标签页和独立窗口共用同一份;保存后重新打开面板仍然生效。
  */
 
+import { createStoredPref } from '../stored-pref';
+
 export const EXTRACTION_SETTINGS_STORAGE_KEY = 'quickseo:extraction-settings';
 
 export interface ExtractionSettings {
@@ -36,18 +38,13 @@ export function normalizeExtractionSettings(value: unknown): ExtractionSettings 
   };
 }
 
-// 最近一次读到或写入的设置。合并保存时以它为底,避免连续保存互相覆盖。
-let current: ExtractionSettings = { ...DEFAULT_EXTRACTION_SETTINGS };
+const pref = createStoredPref(EXTRACTION_SETTINGS_STORAGE_KEY, normalizeExtractionSettings, DEFAULT_EXTRACTION_SETTINGS);
 
 export function loadExtractionSettings(): Promise<ExtractionSettings> {
-  return chrome.storage.local.get(EXTRACTION_SETTINGS_STORAGE_KEY).then((items) => {
-    current = normalizeExtractionSettings(items[EXTRACTION_SETTINGS_STORAGE_KEY]);
-    return current;
-  });
+  return pref.load();
 }
 
-/** 合并保存部分字段。 */
-export async function saveExtractionSettings(patch: Partial<ExtractionSettings>): Promise<void> {
-  current = { ...current, ...patch };
-  await chrome.storage.local.set({ [EXTRACTION_SETTINGS_STORAGE_KEY]: current });
+/** 合并保存部分字段:以 storage 最新值为底,合并结果再过一遍 normalize。 */
+export function saveExtractionSettings(patch: Partial<ExtractionSettings>): Promise<void> {
+  return pref.save(patch);
 }

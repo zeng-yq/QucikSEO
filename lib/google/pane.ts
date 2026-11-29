@@ -56,7 +56,8 @@ function resolvedDate(row: GoogleRow): string | null {
 }
 
 export function mountGooglePane(container: HTMLElement): GooglePane {
-  const shadow = container.attachShadow({ mode: 'open' });
+  // 同一宿主重复挂载(React 复用节点)时复用已有 shadow root,而不是抛错
+  const shadow = container.shadowRoot ?? container.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>
       :host { all: initial; position: relative; display: flex; flex-direction: column; color: var(--color-body);
@@ -117,6 +118,15 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
 
   let session: GoogleSession | null = null;
   let syncTimer = 0;
+  /**
+   * 会话内按域名缓存查询结果:无限滚动追加结果、换关键词重搜时,已查过的域名直接复用,
+   * 不再重复发起 RDAP,进度也不会归零。限流/出错的结果不缓存,下次同步自动重试。
+   */
+  const findingsByDomain = new Map<string, WhoisLookupResult>();
+
+  function rememberFinding(domain: string, finding: WhoisLookupResult): void {
+    if (finding.state !== 'error' && finding.state !== 'limited') findingsByDomain.set(domain, finding);
+  }
 
   function reset() {
     session = null;
@@ -169,7 +179,9 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
       single.textContent = '复制';
       single.setAttribute('aria-label', '复制 ' + row.domain);
       single.addEventListener('click', () => {
-        single.textContent = copyTextViaShadow(shadow, row.domain) ? '已复制' : '重试';
+        void copyTextViaShadow(shadow, row.domain).then(ok => {
+          single.textContent = ok ? '已复制' : '重试';
+        });
       });
       item.append(badge, domain, visits, dr, open, single);
       results.append(item);
@@ -196,10 +208,10 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
       + '（访问量与 DR 来自页面上的 SiteData）';
   }
 
-  /** 逐个查询注册日期,最多 3 个并发;结果随查随显。 */
+  /** 逐个查询注册日期,最多 3 个并发;结果随查随显,已有缓存的域名跳过。 */
   async function scan(resultsInPage: GoogleResult[], signature: string) {
     const rows: GoogleRow[] = resultsInPage.map(({ domain, container }, index) =>
-      ({ domain, container, finding: null, visits: null, dr: null, index }));
+      ({ domain, container, finding: findingsByDomain.get(domain) ?? null, visits: null, dr: null, index }));
     const current: GoogleSession = { signature, rows, running: true };
     session = current;
     render();
@@ -208,9 +220,12 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
     async function fetchNext() {
       while (session === current && cursor < rows.length) {
         const row = rows[cursor++];
+        if (row.finding) continue; // 命中缓存的域名不重复查询
         try {
           row.finding = await chrome.runtime.sendMessage({ type: 'domain-whois-lookup', domain: row.domain }) as WhoisLookupResult;
-        } catch {
+          if (row.finding) rememberFinding(row.domain, row.finding);
+        } catch (error) {
+          console.warn(`QuickSEO: 查询 ${row.domain} 注册日期失败。`, error);
           row.finding = { state: 'error' };
         }
         if (session === current) render();
@@ -269,6 +284,7 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
         clearTimeout(syncTimer);
         observer.disconnect();
         session = null;
+        shadow.replaceChildren();
       },
     };
   }
@@ -277,6 +293,7 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
   return {
     destroy() {
       session = null;
+      shadow.replaceChildren();
     },
   };
 }

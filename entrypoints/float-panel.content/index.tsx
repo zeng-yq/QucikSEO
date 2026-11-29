@@ -24,7 +24,7 @@ export default defineContentScript({
     style.textContent = panelCss;
     shadow.append(style);
     document.documentElement.append(host);
-    // 先按当前页面落好「展开 + 对应页签」的偏好再挂载,面板第一次渲染就是目标状态,避免先折叠再弹开。
+    // 先按当前页面设好本标签页的页签、确保面板展开,再挂载;面板第一次渲染就是目标状态,避免先折叠再弹开。
     applyAutoOpenPrefs(location.href)
       .catch((error: unknown) => console.warn('QuickSEO: 自动展开面板失败,保持原有状态。', error))
       .finally(() => {

@@ -2,42 +2,46 @@
  * Google Trends 页面悬浮按钮。
  *
  * 在关键词元素右侧渲染一个固定定位的小按钮，点击后调用 onAsk。
+ * 按钮放在挂在 body 上的宿主 div 的 shadow root 里,与页面全局样式互相隔离;
+ * 事件冒泡出 shadow 会重定向到宿主,isHoverButton 同时认宿主与按钮本身。
  */
 
+const HOST_ID = 'autoseo-trends-ask-host';
 const BUTTON_ID = 'autoseo-trends-ask-gemini';
 const GAP = 6;
 
+function findButton(): HTMLButtonElement | null {
+  const host = document.getElementById(HOST_ID);
+  return (host?.shadowRoot?.getElementById(BUTTON_ID) ?? null) as HTMLButtonElement | null;
+}
+
 function createButton(): HTMLButtonElement {
-  const existing = document.getElementById(BUTTON_ID) as HTMLButtonElement | null;
+  const existing = findButton();
   if (existing) return existing;
 
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  const shadow = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = `
+    :host { all: initial; }
+    button { position: fixed; z-index: 2147483647; padding: 4px 10px;
+      font: 600 12px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+      color: #fff; background: #4285F4; border: none; border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); cursor: pointer; white-space: nowrap; display: none; }`;
   const btn = document.createElement('button');
   btn.id = BUTTON_ID;
   btn.type = 'button';
   btn.textContent = '问 Gemini';
-  btn.style.cssText = [
-    'position:fixed',
-    'z-index:2147483647',
-    'padding:4px 10px',
-    'font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
-    'font-size:12px',
-    'font-weight:600',
-    'line-height:1.4',
-    'color:#fff',
-    'background:#4285F4',
-    'border:none',
-    'border-radius:6px',
-    'box-shadow:0 2px 6px rgba(0,0,0,0.18)',
-    'cursor:pointer',
-    'white-space:nowrap',
-    'display:none',
-  ].join(';');
 
   // 悬停在按钮上时保持显示
-  btn.addEventListener('mouseenter', () => { btn.style.display = 'block'; });
+  btn.addEventListener('mouseenter', () => {
+    btn.style.display = 'block';
+  });
   btn.addEventListener('mouseleave', destroyHoverButton);
 
-  document.body.appendChild(btn);
+  shadow.append(style, btn);
+  document.body.append(host);
   return btn;
 }
 
@@ -79,7 +83,7 @@ export function mountHoverButton(anchor: HTMLElement, onAsk: () => void): void {
 }
 
 export function destroyHoverButton(): void {
-  const btn = document.getElementById(BUTTON_ID);
+  const btn = findButton();
   if (btn) {
     btn.style.display = 'none';
     btn.onclick = null;
@@ -87,5 +91,7 @@ export function destroyHoverButton(): void {
 }
 
 export function isHoverButton(el: unknown): boolean {
-  return el instanceof HTMLElement && el.id === BUTTON_ID;
+  if (!(el instanceof HTMLElement)) return false;
+  // shadow 外的事件目标会重定向到宿主;shadow 内拿到的是按钮本身
+  return el.id === HOST_ID || el === findButton();
 }

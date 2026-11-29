@@ -90,11 +90,10 @@ const LINK_GROUPS: LinkGroup[] = [
 
 export default function FavoriteSites() {
   function open(url: string) {
-    try {
-      chrome.tabs.create({ url });
-    } catch {
-      /* tabs.create 失败静默(扩展上下文异常等,不阻塞 UI) */
-    }
+    // MV3 的 tabs.create 返回 Promise,reject(扩展上下文失效等)要记日志而不是静默吞掉
+    chrome.tabs.create({ url }).catch((error: unknown) => {
+      console.warn(`QuickSEO: 打开 ${url} 失败。`, error);
+    });
   }
 
   // 两列等分网格;minWidth:0 解除 grid item 默认 min-content 下限,避免长名撑宽列。

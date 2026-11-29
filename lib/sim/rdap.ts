@@ -127,7 +127,11 @@ function lookup(domain: string): Promise<WhoisLookupResult> {
       cache.set(domain, result);
     }
     return result;
-  }).catch(() => ({ state: 'error' }) as WhoisLookupResult).finally(() => pending.delete(domain));
+  }).catch((error: unknown) => {
+    // 具体原因(bootstrap 不可达、网络异常等)记入后台日志,便于诊断「未取得日期」的域名
+    console.warn(`QuickSEO: RDAP 查询 ${domain} 失败。`, error);
+    return { state: 'error' } as WhoisLookupResult;
+  }).finally(() => pending.delete(domain));
   pending.set(domain, request);
   return request;
 }

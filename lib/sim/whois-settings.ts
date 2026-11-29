@@ -3,6 +3,8 @@
  * 所有标签页和独立窗口共用同一份;保存后重新打开面板仍然生效。
  */
 
+import { createStoredPref } from '../stored-pref';
+
 export const WHOIS_SETTINGS_STORAGE_KEY = 'quickseo:whois-settings';
 
 export interface WhoisSettings {
@@ -22,23 +24,18 @@ export function normalizeWhoisSettings(value: unknown): WhoisSettings {
   };
 }
 
-// 最近一次读到或写入的设置。合并保存时以它为底,避免连续保存互相覆盖。
-let current: WhoisSettings = { ...DEFAULT_WHOIS_SETTINGS };
+const pref = createStoredPref(WHOIS_SETTINGS_STORAGE_KEY, normalizeWhoisSettings, DEFAULT_WHOIS_SETTINGS);
 
 export function loadWhoisSettings(): Promise<WhoisSettings> {
-  return chrome.storage.local.get(WHOIS_SETTINGS_STORAGE_KEY).then((items) => {
-    current = normalizeWhoisSettings(items[WHOIS_SETTINGS_STORAGE_KEY]);
-    return current;
-  });
+  return pref.load();
 }
 
-/** 合并保存部分字段。 */
-export async function saveWhoisSettings(patch: Partial<WhoisSettings>): Promise<void> {
-  current = { ...current, ...patch };
-  await chrome.storage.local.set({ [WHOIS_SETTINGS_STORAGE_KEY]: current });
+/** 合并保存部分字段:以 storage 最新值为底,合并结果再过一遍 normalize。 */
+export function saveWhoisSettings(patch: Partial<WhoisSettings>): Promise<void> {
+  return pref.save(patch);
 }
 
 /** 同步读取当前设置(挂载后异步加载已完成;输入框值非法时作为回退)。 */
 export function currentWhoisSettings(): WhoisSettings {
-  return { ...current };
+  return pref.current();
 }

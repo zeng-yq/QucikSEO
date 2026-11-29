@@ -1,6 +1,27 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isGoogleSearchPage } from '@lib/google/rules';
 import { mountGooglePane } from '@lib/google/pane';
+
+/**
+ * 跟踪当前地址。Google 站内导航(首页 → /search)走 pushState,没有原生事件;
+ * popstate/hashchange 之外,再用 body 的MutationObserver 兜住 SPA 重渲染,地址没变时不触发重渲染。
+ */
+function useLocationHref(): string {
+  const [href, setHref] = useState(location.href);
+  useEffect(() => {
+    const update = () => setHref(current => (current === location.href ? current : location.href));
+    window.addEventListener('popstate', update);
+    window.addEventListener('hashchange', update);
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      window.removeEventListener('popstate', update);
+      window.removeEventListener('hashchange', update);
+      observer.disconnect();
+    };
+  }, []);
+  return href;
+}
 
 /**
  * Google 搜索快照页:搜索结果页上挂载原生面板(自动提取域名并查询注册日期、访问量、DR);
@@ -8,7 +29,7 @@ import { mountGooglePane } from '@lib/google/pane';
  */
 export default function GooglePane() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const onSearchPage = isGoogleSearchPage(location.href);
+  const onSearchPage = isGoogleSearchPage(useLocationHref());
 
   useEffect(() => {
     if (!onSearchPage) return;

@@ -1,23 +1,5 @@
 interface IconProps { size?: number; }
 
-/** 几何放射星形 — header 与品牌位使用，色取自父级 currentColor（珊瑚）。 */
-export function Logo({ size = 18 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 1.5 L13.8 9.2 L21.5 11 L13.8 12.8 L12 22.5 L10.2 12.8 L2.5 11 L10.2 9.2 Z" fill="currentColor" />
-      <circle cx="12" cy="11" r="1.6" fill="currentColor" />
-    </svg>
-  );
-}
-
-export function IconChevron({ size = 16 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
-}
-
 /** 面板头部的「折叠」按钮。 */
 export function IconMinus({ size = 16 }: IconProps) {
   return (

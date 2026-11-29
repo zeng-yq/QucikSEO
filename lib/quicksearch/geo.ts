@@ -56,7 +56,11 @@ export function resolveGeo(code: string | undefined): GeoRegion | null {
 
 const RULE_ID = 1;
 const ACCEPT_LANG = 'en';
-const GEO_HOST_FILTER = 'google.com';
+/**
+ * 只匹配 google 主域与国别域(www.google.com、google.co.jp 等),与 isGoogleSearchPage 的域名口径一致。
+ * 锚定在主机名上:urlFilter 的裸子串会误伤 URL 任意位置含 "google.com" 的第三方请求(如 ?ref=google.com)。
+ */
+const GOOGLE_HOST_REGEX = '^https://([a-z0-9-]+\\.)*google\\.[a-z]{2,}(\\.[a-z]{2,})?/';
 
 /** storage key（跟随关键词工具 kw-tools:* 命名惯例）。 */
 export const GEO_STORAGE_KEY = 'kw-tools:geo';
@@ -87,7 +91,7 @@ export async function applyGeo(region: GeoRegion | null): Promise<void> {
           ],
         },
         condition: {
-          urlFilter: GEO_HOST_FILTER,
+          regexFilter: GOOGLE_HOST_REGEX,
           resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest', 'image', 'ping'],
         },
       },
@@ -112,6 +116,10 @@ async function clearUuleCookies(): Promise<void> {
 /** 读取位置偏好；空/脏 storage → 默认 US。 */
 export async function getGeoPref(): Promise<{ code: GeoCode }> {
   const items = (await chrome.storage.local.get(GEO_STORAGE_KEY)) as Record<string, Partial<GeoPref> | undefined>;
-  const code = items[GEO_STORAGE_KEY]?.code;
-  return { code: code ?? DEFAULT_GEO_CODE };
+  const stored = items[GEO_STORAGE_KEY]?.code;
+  // 只认 OFF(历史关闭值)与国家清单里的 code;其余一律回默认,避免脏值把伪装静默关掉
+  const code = typeof stored === 'string' && (stored === GEO_OFF || GEO_REGIONS.some(region => region.code === stored))
+    ? stored
+    : DEFAULT_GEO_CODE;
+  return { code };
 }

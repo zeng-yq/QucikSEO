@@ -27,8 +27,19 @@ function removeStalePanel(): void {
   document.getElementById('quickseo-float-panel')?.remove();
 }
 
-/** 确保标签页里有悬浮面板;返回 false 表示页面不允许注入。 */
-export async function ensurePanel(tabId: number): Promise<boolean> {
+// 正在注入的标签页 → 进行中的任务。工具栏连点时复用同一次注入,避免并发双探测/双注入。
+const inflightEnsure = new Map<number, Promise<boolean>>();
+
+/** 确保标签页里有悬浮面板;返回 false 表示页面不允许注入。同一标签页并发调用等待同一任务。 */
+export function ensurePanel(tabId: number): Promise<boolean> {
+  const existing = inflightEnsure.get(tabId);
+  if (existing) return existing;
+  const task = injectPanel(tabId).finally(() => inflightEnsure.delete(tabId));
+  inflightEnsure.set(tabId, task);
+  return task;
+}
+
+async function injectPanel(tabId: number): Promise<boolean> {
   if (await hasPanel(tabId)) return true;
   try {
     await chrome.scripting.executeScript({ target: { tabId }, func: removeStalePanel });

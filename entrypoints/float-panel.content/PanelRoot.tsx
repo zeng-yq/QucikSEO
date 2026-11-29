@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import quickseoLogo from './assets/quickseo-logo.png';
 import SideNav from './components/SideNav';
 import { IconClose, IconMinus } from './components/icons';
@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_PANEL_PREFS, loadPanelPrefs, onPanelPrefsChange, savePanelPrefs, type PanelPrefs,
 } from '@lib/float-panel/prefs';
+import { getPanelTab, onPanelTabChange, setPanelTab } from '@lib/float-panel/tab-selection';
 /** floating:注入网页的悬浮面板;page:受限页面(chrome:// 等)打不开面板时使用的独立窗口。 */
 export type PanelMode = 'floating' | 'page';
 
@@ -19,6 +20,8 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
   const floating = mode === 'floating';
   // null 表示偏好还没读完;读完之前不渲染,避免"先展开再折叠"的闪烁。
   const [prefs, setPrefs] = useState<PanelPrefs | null>(null);
+  // 页签是本标签页自己的状态(其它标签页互不影响)。
+  const tab = useSyncExternalStore(onPanelTabChange, getPanelTab);
   // 拖动过程中的实时位置,显示时优先于偏好里的位置;松手后写入偏好。
   const [draggedPanel, setDraggedPanel] = useState<Rect | null>(null);
   const [draggedBall, setDraggedBall] = useState<Rect | null>(null);
@@ -102,6 +105,8 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
   const ballDrag = usePointerDrag({
     onStart: () => {
       ballDragStartRef.current = ballRect;
+      // pointercancel 不产生 click,上一次拖动的标志不能留到这次按下之后,否则首次点击被误吞
+      ballDragMovedRef.current = false;
     },
     onDrag: (dx, dy) => {
       const start = ballDragStartRef.current;
@@ -180,7 +185,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
           data-dragging={draggedPanel ? 'true' : undefined}
           {...(floating ? { ...panelDrag, onPointerDown: handleHeaderPointerDown } : {})}
         >
-          <SideNav tab={prefs.tab} onChange={(tab) => persist({ tab })} />
+          <SideNav tab={tab} onChange={setPanelTab} />
           {floating ? (
             <button type="button" className="qs-shell__button" aria-label="折叠面板" title="折叠成悬浮球" onClick={() => persist({ collapsed: true })}>
               <IconMinus />
@@ -193,13 +198,13 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
         </header>
         <main className="qs-shell__body">
           {/* display 切换而非卸载,保留各页内部状态;三个页面各自撑满同一块内容区。 */}
-          <div style={{ display: prefs.tab === 'sites' ? undefined : 'none', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          <div style={{ display: tab === 'sites' ? undefined : 'none', flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <FavoriteSites />
           </div>
-          <div style={{ display: prefs.tab === 'google' ? undefined : 'none', flex: 1, minHeight: 0 }}>
+          <div style={{ display: tab === 'google' ? undefined : 'none', flex: 1, minHeight: 0 }}>
             <GooglePane />
           </div>
-          <div style={{ display: prefs.tab === 'sim' ? undefined : 'none', flex: 1, minHeight: 0 }}>
+          <div style={{ display: tab === 'sim' ? undefined : 'none', flex: 1, minHeight: 0 }}>
             <SimToolkit onPeek={() => setPeeking(true)} />
           </div>
         </main>

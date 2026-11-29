@@ -5,10 +5,50 @@
 
 import { currentWhoisSettings, loadWhoisSettings, saveWhoisSettings } from './whois-settings';
 import { normalizeDomain, isWithinMonths, isSerpReport } from './whois-rules';
+import { appendShadowTemplate } from './shadow-template';
 
 const cellSelector = '[data-automation-column-key="Domain"][data-table-row]';
 const matchAttribute = 'data-sim-whois-match';
 const dateAttribute = 'data-sim-whois-date';
+
+const TEMPLATE = `
+  <div class="pane" id="whois-pane" hidden>
+    <div class="controls">
+      <div class="actions actions--whois">
+        <button type="button" id="whois-query">WHOIS 显示新站</button>
+        <button type="button" id="whois-stop" hidden>停止查询</button>
+        <button type="button" id="whois-copy" disabled>复制域名</button>
+        <button type="button" id="whois-settings-toggle" class="settings-toggle" aria-label="查找设置" aria-expanded="false" title="查找设置">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <div id="whois-progress" hidden>
+        <progress id="whois-meter" aria-label="域名注册日期查询进度"></progress>
+        <span id="whois-progress-text"></span>
+      </div>
+      <p class="status" id="whois-status" role="status"></p>
+    </div>
+    <ul id="whois-results" aria-label="新注册域名"></ul>
+  </div>
+  <div class="settings-backdrop" id="whois-settings-backdrop" hidden>
+    <div class="settings-modal" role="dialog" aria-modal="true" aria-label="新站查找设置">
+      <div class="settings-modal__head">
+        <span>新站查找设置</span>
+        <button type="button" id="whois-settings-close" aria-label="关闭设置" title="关闭">×</button>
+      </div>
+      <div class="settings-row">
+        <label for="whois-months" title="查找今天往前几个月内注册的域名">查找最近几个月
+          <input id="whois-months" type="number" min="1" max="24" step="1" value="12">
+        </label>
+        <div class="presets" id="whois-presets">
+          <button type="button" data-months="3">3 个月</button>
+          <button type="button" data-months="8">8 个月</button>
+          <button type="button" data-months="12">12 个月</button>
+        </div>
+      </div>
+      <p class="settings-modal__note">设置保存在插件本地,对所有标签页生效。</p>
+    </div>
+  </div>`;
 
 interface DomainCell {
   cell: Element;
@@ -57,11 +97,15 @@ const monthLabel = (date: string) => date.slice(0, 7).replace('-', '.');
 
 export function mountWhois(
   root: ShadowRoot,
-  copyText: (text: string) => boolean,
+  copyText: (text: string) => Promise<boolean>,
   revealRow: (cell: Element) => void,
 ): WhoisPane {
+  appendShadowTemplate(root, TEMPLATE);
   const get = (id: string) => root.getElementById(id)!;
   const getButton = (id: string) => root.getElementById(id) as HTMLButtonElement;
+  const settingsBackdrop = get('whois-settings-backdrop');
+  const settingsToggle = getButton('whois-settings-toggle');
+  const settingsClose = getButton('whois-settings-close');
   const query = getButton('whois-query');
   const copy = getButton('whois-copy');
   const stop = getButton('whois-stop');
@@ -172,7 +216,9 @@ export function mountWhois(
       single.textContent = '复制';
       single.setAttribute('aria-label', '复制 ' + domain);
       single.addEventListener('click', () => {
-        single.textContent = copyText(domain) ? '已复制' : '重试';
+        void copyText(domain).then(ok => {
+          single.textContent = ok ? '已复制' : '重试';
+        });
       });
       row.append(badge, link, open, single);
       results!.append(row);
@@ -224,12 +270,21 @@ export function mountWhois(
   function updateMonths(): boolean {
     const value = months.valueAsNumber;
     if (!Number.isInteger(value) || value < 1 || value > 24) return false;
-    saveWhoisSettings({ months: value }).catch((error: unknown) => console.warn('QuickSEO: 保存 WHOIS 设置失败。', error));
+    saveWhoisSettings({ months: value }).catch((error: unknown) => {
+      status!.textContent = '设置保存失败，请重试。';
+      console.warn('QuickSEO: 保存 WHOIS 设置失败。', error);
+    });
     if (active) {
       active.months = value;
       render(active);
     }
     return true;
+  }
+
+  /** 展开或收起新站查找设置弹窗;齿轮的 aria-expanded 跟随。 */
+  function showSettingsModal(visible: boolean) {
+    settingsBackdrop.hidden = !visible;
+    settingsToggle.setAttribute('aria-expanded', String(visible));
   }
 
   async function scan(rows: DomainCell[], signature: string) {
@@ -276,6 +331,12 @@ export function mountWhois(
       updateMonths();
     }
   });
+  settingsToggle.addEventListener('click', () => showSettingsModal(settingsBackdrop.hidden));
+  settingsClose.addEventListener('click', () => showSettingsModal(false));
+  // 点弹窗外的暗色背景也关闭
+  settingsBackdrop.addEventListener('click', (event) => {
+    if (event.target === settingsBackdrop) showSettingsModal(false);
+  });
   months.addEventListener('input', updateMonths);
   query.addEventListener('click', () => {
     // 按钮只在有失败需要重试时可见
@@ -294,7 +355,9 @@ export function mountWhois(
   copy.addEventListener('click', () => {
     if (active) {
       const count = active.domains.length;
-      status!.textContent = copyText(active.domains.join('\n')) ? `已复制当前页 ${count} 个域名。` : '复制失败，请重试。';
+      void copyText(active.domains.join('\n')).then(ok => {
+        status!.textContent = ok ? `已复制当前页 ${count} 个域名。` : '复制失败，请重试。';
+      });
     }
   });
   // 月数设置保存在扩展本地:打开时读入,修改时落盘,所有标签页共用。

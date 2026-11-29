@@ -8,7 +8,6 @@
   /* color */
   --color-primary: #111111;            /* 主操作:墨底纸字,不是彩色 */
   --color-primary-active: #2a2926;     /* 主操作 hover(墨 90% 在纸上的等效实色) */
-  --color-primary-disabled: #d8d3ca;
   --color-on-primary: #f7f6f2;
   --color-accent: #8a3324;             /* 铁锈红:ring、输入框聚焦、关键词链接、少量强调 */
   --color-accent-strong: #6e2a1d;      /* 铁锈红 hover 加深一档 */
@@ -24,17 +23,9 @@
   --color-surface-soft: #eeeae2;       /* 次级填充 */
   --color-surface-card: #fffdf8;       /* 卡片表面 */
   --color-surface-cream-strong: #efe1dc; /* blush 悬停填充 */
-  --color-surface-elevated: #fffdf8;   /* 悬浮层/弹层 */
-  --color-surface-dark: #111111;
-  --color-surface-dark-elevated: #2a2926;
-  --color-glass-stroke: #1111112e;
-  --color-on-dark: #f7f6f2;
-  --color-on-dark-soft: #5f5b55;
   --color-input: #bdb7ae;              /* 输入框描边 */
   --color-selection: #e5d2cf;          /* 选中文字底色:铁锈红叠纸面的等效实色 */
-  --color-success: #2f8f6b;
   --color-warning: #a65f00;
-  --color-error: #d03027;
 
   /* shadow:扁平风,只有浮层一点极轻的分离阴影 */
   --shadow-float: 0 0 0 1px #1111112e, 0 18px 40px -24px rgba(17, 17, 17, 0.25);
@@ -46,8 +37,6 @@
   --radius-sm: 2px;
   --radius-md: 4px;
   --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-pill: 9999px;
 
   /* spacing:4px 基数网格 */
   --space-xxs: 4px;
@@ -55,11 +44,9 @@
   --space-sm: 12px;
   --space-md: 16px;
   --space-lg: 24px;
-  --space-xl: 32px;
 
   /* typography:标题衬线(中文落系统宋体),正文 Inter 之后跟随系统字体 */
   --font-display: 'Playfair Display', Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
-  --font-serif: 'Playfair Display', Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }

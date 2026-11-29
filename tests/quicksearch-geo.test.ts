@@ -85,13 +85,18 @@ describe('applyGeo', () => {
       addRules: Array<{
         id: number;
         action: { requestHeaders: Array<{ header: string; operation: string; value: string }> };
-        condition: { urlFilter: string; resourceTypes: string[] };
+        condition: { regexFilter: string; resourceTypes: string[] };
       }>;
     };
     expect(addCall.addRules).toHaveLength(1);
     const rule = addCall.addRules[0];
     expect(rule.id).toBe(1);
-    expect(rule.condition.urlFilter).toBe('google.com');
+    // 主机名锚定的正则:不误伤 URL 其它位置含 google 字样的第三方请求
+    const hostPattern = new RegExp(rule.condition.regexFilter);
+    expect(hostPattern.test('https://www.google.com/search?q=seo')).toBe(true);
+    expect(hostPattern.test('https://www.google.co.jp/search?q=seo')).toBe(true);
+    expect(hostPattern.test('https://example.com/?ref=google.com')).toBe(false);
+    expect(hostPattern.test('https://notgoogle.com/search')).toBe(false);
     const xgeo = rule.action.requestHeaders.find((h) => h.header === 'x-geo');
     const al = rule.action.requestHeaders.find((h) => h.header === 'accept-language');
     expect(xgeo?.value.startsWith('a ')).toBe(true);
@@ -133,5 +138,15 @@ describe('geo pref storage', () => {
   it('脏数据（无 code 字段）→ 回落默认 US', async () => {
     await chrome.storage.local.set({ [GEO_STORAGE_KEY]: { foo: 'bar' } });
     expect(await getGeoPref()).toEqual({ code: DEFAULT_GEO_CODE });
+  });
+
+  it('未知 code(非 OFF)按脏数据回落默认 US,而不是把伪装静默关掉', async () => {
+    await chrome.storage.local.set({ [GEO_STORAGE_KEY]: { code: 'XX' } });
+    expect(await getGeoPref()).toEqual({ code: DEFAULT_GEO_CODE });
+  });
+
+  it('历史关闭值 OFF 原样保留(关闭伪装)', async () => {
+    await chrome.storage.local.set({ [GEO_STORAGE_KEY]: { code: 'OFF' } });
+    expect(await getGeoPref()).toEqual({ code: 'OFF' });
   });
 });

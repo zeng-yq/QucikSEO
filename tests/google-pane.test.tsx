@@ -1,8 +1,9 @@
-import { afterEach, describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import GooglePane from '../entrypoints/float-panel.content/pages/GooglePane';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -17,5 +18,16 @@ describe('GooglePane', () => {
     expect(link).toHaveAttribute('target', '_blank');
     // 原生面板未挂载:没有嵌套 shadow 宿主
     expect(screen.queryByTestId('google-pane-host')).not.toBeInTheDocument();
+  });
+
+  it('站内导航到搜索结果页后自动挂载原生面板', async () => {
+    // 从 Google 首页出发,面板只显示提示
+    vi.stubGlobal('location', new URL('https://www.google.com/'));
+    render(<GooglePane />);
+    expect(screen.queryByTestId('google-pane-host')).not.toBeInTheDocument();
+    // 搜索后进入 /search(SPA 站内导航):地址变化应驱动重渲染并挂载原生面板
+    vi.stubGlobal('location', new URL('https://www.google.com/search?q=seo'));
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(screen.getByTestId('google-pane-host')).toBeInTheDocument());
   });
 });

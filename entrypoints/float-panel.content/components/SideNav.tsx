@@ -1,4 +1,4 @@
-import type { PanelTab } from '@lib/float-panel/prefs';
+import type { PanelTab } from '@lib/float-panel/tab-selection';
 import { IconGlobe, IconSearch } from './icons';
 import similarwebLogo from '../assets/logos/similarweb.png';
 

@@ -5,8 +5,24 @@
 
 import { backlinkReport } from './backlinks-rules';
 import { BACKLINKS_CAPTURE_BYTES_EVENT, BACKLINKS_CAPTURE_READ_EVENT, BACKLINKS_CAPTURE_START_EVENT, BACKLINKS_CAPTURE_STOP_EVENT } from './events';
+import { appendShadowTemplate } from './shadow-template';
 
 const sleep = () => new Promise(resolve => setTimeout(resolve, 200));
+
+const TEMPLATE = `
+  <div class="pane" id="backlinks-pane" hidden>
+    <div class="controls">
+      <div class="actions">
+        <button type="button" id="backlinks-run">下载并检查外链</button>
+        <button type="button" id="backlinks-import">导入已下载的 Excel</button>
+        <input type="file" id="backlinks-file" accept=".xlsx" hidden>
+        <button type="button" id="backlinks-stop" hidden>停止</button>
+        <button type="button" id="backlinks-copy" hidden>复制 CSV 路径</button>
+        <button type="button" id="backlinks-copy-import" hidden>复制 JSON 路径</button>
+      </div>
+      <p class="status" id="backlinks-status" role="status"></p>
+    </div>
+  </div>`;
 
 function findExcelButton(): HTMLElement | null {
   const exportControls = document.querySelectorAll(
@@ -48,12 +64,20 @@ interface BacklinksJob {
   downloadUrl?: string;
 }
 
+/** 下载流程专属的上下文:用于「报表/按钮已变化」校验与捕获事件的派发。 */
+interface BacklinksDownload {
+  button: HTMLElement;
+  reportUrl: string;
+  captureId: string;
+}
+
 export interface BacklinksPane {
   onRoute(hash: string): void;
   destroy(): void;
 }
 
-export function mountBacklinks(root: ShadowRoot, copyText: (text: string) => boolean): BacklinksPane {
+export function mountBacklinks(root: ShadowRoot, copyText: (text: string) => Promise<boolean>): BacklinksPane {
+  appendShadowTemplate(root, TEMPLATE);
   const get = (id: string) => root.getElementById(id)!;
   const getButton = (id: string) => root.getElementById(id) as HTMLButtonElement;
   const run = getButton('backlinks-run');
@@ -84,12 +108,29 @@ export function mountBacklinks(root: ShadowRoot, copyText: (text: string) => boo
     status!.textContent = output || '下载 Similarweb 原始 Excel，逐条检测来源页并导出 CSV 和 JSON。';
   }
 
-  function checkAndExport(job: BacklinksJob): chrome.runtime.Port {
+  /** 连接本地导出组件;全部消息走同一个监听器,download 上下文只在下载流程传入。 */
+  function connectExportPort(job: BacklinksJob, download?: BacklinksDownload): chrome.runtime.Port {
     const port = chrome.runtime.connect({ name: 'sim-backlinks-export' });
     job.port = port;
     port.onMessage.addListener(message => {
       if (active !== job) return;
-      if (message.type === 'workbook') {
+      if (message.type === 'ready') {
+        if (!download) return;
+        if (location.href !== download.reportUrl || findExcelButton() !== download.button) {
+          reset('Similarweb 报表或导出按钮已变化，请重试。');
+          return;
+        }
+        status!.textContent = '正在等待 Similarweb 原生 Excel 下载…';
+        document.dispatchEvent(new CustomEvent(BACKLINKS_CAPTURE_START_EVENT, { detail: download.captureId }));
+        download.button.click();
+      } else if (message.type === 'downloaded') {
+        if (!download || !message.url) return;
+        status!.textContent = '原生 Excel 已下载，正在读取来源 URL 并检查 HTTP 状态…';
+        job.downloadUrl = message.url;
+        document.dispatchEvent(new CustomEvent(BACKLINKS_CAPTURE_READ_EVENT, {
+          detail: { id: download.captureId, url: message.url },
+        }));
+      } else if (message.type === 'workbook') {
         status!.textContent = `原始 Excel ${message.rows} 条 · 去重后 ${message.total} 个来源 URL，正在检查 HTTP 状态…`;
       } else if (message.type === 'progress') {
         status!.textContent = `已检查 ${message.checked}/${message.total} 个来源 URL，${message.passed} 个返回 200。`;
@@ -139,28 +180,8 @@ export function mountBacklinks(root: ShadowRoot, copyText: (text: string) => boo
       const button = await waitForExcel(check);
       job.opening = false;
       job.captureId = crypto.randomUUID();
-      const reportUrl = location.href;
-      const port = checkAndExport(job);
-      port.onMessage.addListener(message => {
-        if (active === job && message.type === 'ready') {
-          if (location.href !== reportUrl || findExcelButton() !== button) {
-            reset('Similarweb 报表或导出按钮已变化，请重试。');
-            return;
-          }
-          status!.textContent = '正在等待 Similarweb 原生 Excel 下载…';
-          document.dispatchEvent(new CustomEvent(BACKLINKS_CAPTURE_START_EVENT, { detail: job.captureId }));
-          button.click();
-        } else if (active === job && message.type === 'downloaded') {
-          status!.textContent = '原生 Excel 已下载，正在读取来源 URL 并检查 HTTP 状态…';
-          if (message.url) {
-            job.downloadUrl = message.url;
-          document.dispatchEvent(new CustomEvent(BACKLINKS_CAPTURE_READ_EVENT, {
-            detail: { id: job.captureId, url: message.url },
-          }));
-          }
-        }
-      });
-      port.postMessage({ type: 'watch-download', reportUrl });
+      const download: BacklinksDownload = { button, reportUrl: location.href, captureId: job.captureId };
+      connectExportPort(job, download).postMessage({ type: 'watch-download', reportUrl: download.reportUrl });
     } catch (error) {
       if (active === job) reset((error as Error).message);
     }
@@ -184,13 +205,17 @@ export function mountBacklinks(root: ShadowRoot, copyText: (text: string) => boo
     stop.hidden = false;
     status!.textContent = '正在读取 Similarweb Excel 报表…';
     try {
-      const bytes = new Uint8Array(await workbook.arrayBuffer());
-      let binary = '';
-      for (let offset = 0; offset < bytes.length; offset += 16384) {
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
-      }
+      // 与 sim-capture.content.ts 同型:readAsDataURL 得到 base64,免手写字节循环
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener('load', () => resolve(reader.result as string));
+        reader.addEventListener('error', () => reject(reader.error ?? new Error('读取 Excel 文件失败。')));
+        reader.readAsDataURL(workbook);
+      });
       if (active === job) {
-        checkAndExport(job).postMessage({ type: 'import-workbook', xlsx: btoa(binary), workbookName: workbook.name });
+        connectExportPort(job).postMessage({
+          type: 'import-workbook', xlsx: dataUrl.split(',', 2)[1], workbookName: workbook.name,
+        });
       }
     } catch (error) {
       if (active === job) reset((error as Error).message);
@@ -207,10 +232,14 @@ export function mountBacklinks(root: ShadowRoot, copyText: (text: string) => boo
   document.addEventListener(BACKLINKS_CAPTURE_BYTES_EVENT, onCaptureBytes);
   stop.addEventListener('click', () => reset('已停止本次提取。'));
   copy.addEventListener('click', () => {
-    if (exportPath) copy.textContent = copyText(exportPath) ? '已复制文件路径' : '重试复制路径';
+    if (exportPath) void copyText(exportPath).then(ok => {
+      copy.textContent = ok ? '已复制文件路径' : '重试复制路径';
+    });
   });
   copyImport.addEventListener('click', () => {
-    if (importPath) copyImport.textContent = copyText(importPath) ? '已复制 JSON 路径' : '重试复制路径';
+    if (importPath) void copyText(importPath).then(ok => {
+      copyImport.textContent = ok ? '已复制 JSON 路径' : '重试复制路径';
+    });
   });
   reset();
   return {

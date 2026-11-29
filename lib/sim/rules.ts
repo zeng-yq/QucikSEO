@@ -66,7 +66,10 @@ export function rankKeywords(matches: KeywordMatch[]): KeywordMatch[] {
   return [...unique.values()];
 }
 
+/** 网站的关键词报表(28 天)路由形态;isKeywordReport 与 MAIN world 捕获脚本共用这一份。 */
+export const keywordReportPattern = /^#\/organicsearch\/pageAnalysis\/website-keyword-v2\/[^/?]+\/[^/?]+\/28d(?:\?|$)/i;
+
 /** 当前路由是否为网站的 28 天关键词报表。 */
 export function isKeywordReport(hash: string): boolean {
-  return /^#\/organicsearch\/pageAnalysis\/website-keyword-v2\/[^/?]+\/[^/?]+\/28d(?:\?|$)/i.test(hash);
+  return keywordReportPattern.test(hash);
 }

@@ -90,10 +90,9 @@ const LINK_GROUPS: LinkGroup[] = [
 
 export default function FavoriteSites() {
   function open(url: string) {
-    // MV3 的 tabs.create 返回 Promise,reject(扩展上下文失效等)要记日志而不是静默吞掉
-    chrome.tabs.create({ url }).catch((error: unknown) => {
-      console.warn(`QuickSEO: 打开 ${url} 失败。`, error);
-    });
+    // content script 没有 chrome.tabs API(访问即抛 TypeError)。沿用 lib/gemini/open.ts 的做法:
+    // 在点击事件内同步 window.open,用户手势有效、不会被弹窗拦截。
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   // 两列等分网格;minWidth:0 解除 grid item 默认 min-content 下限,避免长名撑宽列。

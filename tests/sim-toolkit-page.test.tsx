@@ -20,9 +20,7 @@ const hostDisplay = () => screen.getByTestId('sim-toolkit-host').style.display;
 const thumbPosition = () => document.querySelector('.sim-switch__thumb')!.getAttribute('data-position');
 
 function renderPage() {
-  const onPeek = vi.fn();
-  render(<SimToolkit onPeek={onPeek} />);
-  return { onPeek };
+  render(<SimToolkit />);
 }
 
 function slideTo(label: string): void {

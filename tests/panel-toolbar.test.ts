@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PANEL_PING_MESSAGE, registerPanelPingResponder } from '../lib/float-panel/messages';
-import { PANEL_PREFS_STORAGE_KEY } from '../lib/float-panel/prefs';
+import { TAB_PANEL_STATE_STORAGE_KEY } from '../lib/float-panel/tab-state';
 import { ensurePanel, handleToolbarClick, hasPanel, injectPanelIntoOpenTabs, PANEL_SCRIPT_PATH } from '../lib/float-panel/toolbar';
 import { chromeMocks, sendRuntimeMessage } from './setup';
 
 const notMounted = () => Promise.reject(new Error('Receiving end does not exist.'));
-const storedPrefs = async () => (await chrome.storage.local.get(PANEL_PREFS_STORAGE_KEY))[PANEL_PREFS_STORAGE_KEY];
+const storedState = async () => (await chrome.storage.session.get(TAB_PANEL_STATE_STORAGE_KEY))[TAB_PANEL_STATE_STORAGE_KEY];
 
 describe('registerPanelPingResponder', () => {
   it('回应 background 的探测', async () => {
@@ -31,23 +31,25 @@ describe('hasPanel', () => {
 });
 
 describe('handleToolbarClick', () => {
-  it('面板已存在 → 翻转全局折叠状态,不注入', async () => {
+  it('面板已存在 → 翻转本标签页的折叠状态(默认折叠的标签页翻成展开),不注入', async () => {
     chromeMocks.tabsSendMessage.mockImplementation(() => Promise.resolve({ ok: true }));
+    chromeMocks.tabsQuery.mockResolvedValue([{ id: 7 }] as chrome.tabs.Tab[]);
     await handleToolbarClick(7);
-    expect(await storedPrefs()).toMatchObject({ collapsed: true });
+    expect(await storedState()).toEqual({ '7': { collapsed: false } });
     expect(chromeMocks.executeScript).not.toHaveBeenCalled();
     expect(chromeMocks.windowsCreate).not.toHaveBeenCalled();
   });
 
-  it('面板缺失但页面可注入 → 补注入内容脚本并保持展开', async () => {
+  it('面板缺失但页面可注入 → 补注入内容脚本并确保展开(该标签页的折叠翻成显式展开)', async () => {
     let mounted = false;
     chromeMocks.tabsSendMessage.mockImplementation(() => (mounted ? Promise.resolve({ ok: true }) : notMounted()));
     chromeMocks.executeScript.mockImplementation(async () => { mounted = true; });
-    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { collapsed: true } });
+    chromeMocks.tabsQuery.mockResolvedValue([{ id: 7 }] as chrome.tabs.Tab[]);
+    await chrome.storage.session.set({ [TAB_PANEL_STATE_STORAGE_KEY]: { '7': { collapsed: true } } });
     await handleToolbarClick(7);
     expect(chromeMocks.executeScript).toHaveBeenNthCalledWith(1, { target: { tabId: 7 }, func: expect.any(Function) });
     expect(chromeMocks.executeScript).toHaveBeenNthCalledWith(2, { target: { tabId: 7 }, files: [PANEL_SCRIPT_PATH] });
-    expect(await storedPrefs()).toMatchObject({ collapsed: false });
+    expect(await storedState()).toEqual({ '7': { collapsed: false } });
     expect(chromeMocks.windowsCreate).not.toHaveBeenCalled();
   });
 

@@ -1,9 +1,24 @@
 import { describe, it, expect, vi } from 'vitest';
 import { applyAutoOpenPrefs, detectAutoOpenTab } from '../lib/float-panel/auto-open';
 import { getPanelTab, setPanelTab } from '../lib/float-panel/tab-selection';
-import { DEFAULT_PANEL_PREFS, PANEL_PREFS_STORAGE_KEY } from '../lib/float-panel/prefs';
+import { chromeMocks } from './setup';
 
-const storedPrefs = async () => (await chrome.storage.local.get(PANEL_PREFS_STORAGE_KEY))[PANEL_PREFS_STORAGE_KEY];
+/** 模拟 background 对 get 消息的回应(折叠状态是否被显式设置过);set 消息一律回 ok。 */
+function mockCollapsedExplicit(explicit: boolean, collapsed = true): void {
+  chromeMocks.runtimeSendMessage.mockImplementation((message: unknown) => {
+    const type = (message as { type?: string })?.type;
+    if (type === 'quickseo:tab-state-get') {
+      return Promise.resolve({ state: { collapsed, panel: null, ball: null }, collapsedExplicit: explicit });
+    }
+    return Promise.resolve({ ok: true });
+  });
+}
+
+/** 面板发出的「写折叠状态」消息里是否包含指定值。 */
+const hasCollapseSet = (collapsed: boolean) =>
+  chromeMocks.runtimeSendMessage.mock.calls.some(([message]) =>
+    (message as { type?: string; patch?: { collapsed?: unknown } })?.type === 'quickseo:tab-state-set'
+    && (message as { patch?: { collapsed?: unknown } }).patch?.collapsed === collapsed);
 
 describe('detectAutoOpenTab', () => {
   it('Google 搜索结果页 → google;谷歌首页与其它搜索引擎 → null', () => {
@@ -25,37 +40,32 @@ describe('detectAutoOpenTab', () => {
 });
 
 describe('applyAutoOpenPrefs', () => {
-  it('命中页面:本标签页页签切到对应档,面板展开,位置保留且不写 tab 进全局偏好', async () => {
+  it('支持页面且折叠从未显式设置:切页签并自动展开(写显式 collapsed: false)', async () => {
+    mockCollapsedExplicit(false);
     setPanelTab('sites');
-    await chrome.storage.local.set({
-      [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true, panel: { left: 10, top: 20 }, ball: { left: 30, top: 40 } },
-    });
     await applyAutoOpenPrefs('https://www.google.com/search?q=seo');
     expect(getPanelTab()).toBe('google');
-    expect(await storedPrefs()).toEqual({
-      collapsed: false, panel: { left: 10, top: 20 }, ball: { left: 30, top: 40 },
-    });
+    expect(hasCollapseSet(false)).toBe(true);
     setPanelTab('sites');
   });
-  it('面板已展开:只切本地页签,不再写 storage', async () => {
+  it('支持页面但用户显式折叠过:只切页签,不再自动展开', async () => {
+    mockCollapsedExplicit(true, true);
     setPanelTab('sites');
-    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS } });
-    const setSpy = vi.spyOn(chrome.storage.local, 'set');
     await applyAutoOpenPrefs('https://sim.3ue.co/#/organicsearch/pageAnalysis/website-keyword-v2/united-states/999/28d?key=example.com');
     expect(getPanelTab()).toBe('sim');
-    expect(setSpy).not.toHaveBeenCalled();
-    setSpy.mockRestore();
+    expect(chromeMocks.runtimeSendMessage).toHaveBeenCalledTimes(1); // 只有 get,没有 set
     setPanelTab('sites');
   });
-  it('非支持页面:不写 storage,也不动本地页签', async () => {
+  it('支持页面且已显式展开:不重复写', async () => {
+    mockCollapsedExplicit(true, false);
+    await applyAutoOpenPrefs('https://sim.3ue.co/#/digitalsuite/acquisition/keyword/organic/search/999/28d/keywordAnalysis_2?keyword=seo');
+    expect(chromeMocks.runtimeSendMessage).toHaveBeenCalledTimes(1);
+  });
+  it('非支持页面:不发任何消息,也不动本地页签(保持默认折叠)', async () => {
     setPanelTab('sim');
-    await chrome.storage.local.set({ [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true } });
-    const setSpy = vi.spyOn(chrome.storage.local, 'set');
     await applyAutoOpenPrefs('https://example.com/page');
-    expect(setSpy).not.toHaveBeenCalled();
+    expect(chromeMocks.runtimeSendMessage).not.toHaveBeenCalled();
     expect(getPanelTab()).toBe('sim');
-    expect(await storedPrefs()).toMatchObject({ collapsed: true });
-    setSpy.mockRestore();
     setPanelTab('sites');
   });
 });

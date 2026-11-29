@@ -3,11 +3,6 @@ import { createSimToolkit, type SimToolkit as NativeToolkit } from '@lib/sim/too
 import { KEYWORD_REPORT_URL, SERP_REPORT_URL, parseSimRoute, type SimRoute, type SimTool } from '@lib/sim/routes';
 import { describeTools, type ToolAction } from '@lib/sim/tools';
 
-interface SimToolkitProps {
-  /** 工具需要看到被面板挡住的报表行时调用:只在本标签页临时收起面板。 */
-  onPeek: () => void;
-}
-
 /** 滑块开关的两档;外链检查没有档位,只在到达对应报表时由路由识别打开。 */
 const SWITCH_TOOLS = ['keywords', 'whois'] as const;
 type SwitchTool = (typeof SWITCH_TOOLS)[number];
@@ -45,18 +40,16 @@ function initialTool(route: SimRoute): SimTool | null {
  * 当前页面是哪种报表就自动滑到对应档;普通网页默认落在「关键词页面」并显示不可提取提示;
  * 切换只改面板内容,打开报表页由用户自己操作。
  */
-export default function SimToolkit({ onPeek }: SimToolkitProps) {
+export default function SimToolkit() {
   const containerRef = useRef<HTMLDivElement>(null);
   const toolkitRef = useRef<NativeToolkit | null>(null);
-  const onPeekRef = useRef(onPeek);
-  onPeekRef.current = onPeek;
 
   const [route, setRoute] = useState<SimRoute>(() => parseSimRoute(location.href));
   // 滑块档位与下方操作区;backlinks 没有档位,由路由识别直接打开。
   const [activeTool, setActiveTool] = useState<SimTool | null>(() => initialTool(route));
 
   useEffect(() => {
-    const toolkit = createSimToolkit(containerRef.current!, { onCollapse: () => onPeekRef.current() });
+    const toolkit = createSimToolkit(containerRef.current!);
     toolkitRef.current = toolkit;
     const unsubscribe = toolkit.onRouteChange((href) => setRoute(parseSimRoute(href)));
     return () => {

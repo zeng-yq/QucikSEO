@@ -6,6 +6,7 @@
 import { currentWhoisSettings, loadWhoisSettings, saveWhoisSettings } from './whois-settings';
 import { normalizeDomain, isWithinMonths, isSerpReport } from './whois-rules';
 import { appendShadowTemplate } from './shadow-template';
+import { openAnchorInBackground } from '../open-tab';
 
 const cellSelector = '[data-automation-column-key="Domain"][data-table-row]';
 const matchAttribute = 'data-sim-whois-match';
@@ -201,7 +202,7 @@ export function mountWhois(
         const source = readDomains().find(row => row.domain === domain);
         if (source) revealRow(source.cell);
       });
-      // 新标签页打开域名;用 <a> 而非 tabs.create,中键 / Ctrl+点击同样可用,便于一次连开多个
+      // 新标签页打开域名;保留 <a> 让中键 / Ctrl+点击走原生行为;普通左键改为后台打开,焦点不跳走
       const open = document.createElement('a');
       open.className = 'open-one';
       open.href = `https://${domain}`;
@@ -210,6 +211,7 @@ export function mountWhois(
       open.title = `在新标签页打开 ${domain}`;
       open.setAttribute('aria-label', `在新标签页打开 ${domain}`);
       open.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+      openAnchorInBackground(open);
       const single = document.createElement('button');
       single.type = 'button';
       single.className = 'copy-one';

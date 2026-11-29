@@ -4,7 +4,7 @@
  */
 
 import { PANEL_PING_MESSAGE } from './messages';
-import { loadPanelPrefs, savePanelPrefs, togglePanelCollapsed } from './prefs';
+import { ensureTabExpanded, toggleTabCollapse } from './tab-state';
 
 /** 悬浮面板内容脚本的构建产物路径(对应 entrypoints/float-panel.content)。 */
 export const PANEL_SCRIPT_PATH = 'content-scripts/float-panel.js';
@@ -50,14 +50,14 @@ async function injectPanel(tabId: number): Promise<boolean> {
   return hasPanel(tabId);
 }
 
-/** 工具栏图标点击:有面板就切换折叠;面板缺失就补注入并展开;受限页面打不开面板时弹出独立窗口。 */
+/** 工具栏图标点击:有面板就翻转本标签页的折叠状态;面板缺失就补注入并展开;受限页面打不开面板时弹出独立窗口。 */
 export async function handleToolbarClick(tabId: number): Promise<void> {
   if (await hasPanel(tabId)) {
-    await togglePanelCollapsed();
+    await toggleTabCollapse(tabId);
     return;
   }
   if (await ensurePanel(tabId)) {
-    if ((await loadPanelPrefs()).collapsed) await savePanelPrefs({ collapsed: false });
+    await ensureTabExpanded(tabId);
     return;
   }
   await chrome.windows.create({

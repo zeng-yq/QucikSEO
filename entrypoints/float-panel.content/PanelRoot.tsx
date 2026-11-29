@@ -10,23 +10,21 @@ import {
   BALL_SIZE, ballAtPanelCorner, clampRect, defaultPanelRect, offsetRect, panelAtBall, panelSize, type Rect,
 } from '@lib/float-panel/geometry';
 import {
-  DEFAULT_PANEL_PREFS, loadPanelPrefs, onPanelPrefsChange, savePanelPrefs, type PanelPrefs,
-} from '@lib/float-panel/prefs';
+  DEFAULT_TAB_PANEL_STATE, loadTabPanelState, onTabPanelStateChanged, saveTabPanelState, type TabPanelState,
+} from '@lib/float-panel/tab-state';
 import { getPanelTab, onPanelTabChange, setPanelTab } from '@lib/float-panel/tab-selection';
 /** floating:注入网页的悬浮面板;page:受限页面(chrome:// 等)打不开面板时使用的独立窗口。 */
 export type PanelMode = 'floating' | 'page';
 
 export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
   const floating = mode === 'floating';
-  // null 表示偏好还没读完;读完之前不渲染,避免"先展开再折叠"的闪烁。
-  const [prefs, setPrefs] = useState<PanelPrefs | null>(null);
+  // null 表示状态还没读完;读完之前不渲染,避免"先默认再跳变"的闪烁。
+  const [tabState, setTabState] = useState<TabPanelState | null>(null);
   // 页签是本标签页自己的状态(其它标签页互不影响)。
   const tab = useSyncExternalStore(onPanelTabChange, getPanelTab);
-  // 拖动过程中的实时位置,显示时优先于偏好里的位置;松手后写入偏好。
+  // 拖动过程中的实时位置,显示时优先于状态里的位置;松手后写入状态。
   const [draggedPanel, setDraggedPanel] = useState<Rect | null>(null);
   const [draggedBall, setDraggedBall] = useState<Rect | null>(null);
-  // 工具定位到报表某一行时,只在当前标签页临时收起面板;不写入全局偏好,不影响其它标签页。
-  const [peeking, setPeeking] = useState(false);
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   // 拖动的起点与落点:拖动过程和收尾要读最新值,state 闭包会过期,用 ref 同步。
   const panelDragStartRef = useRef<Rect | null>(null);
@@ -35,30 +33,26 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
   const settledBallRef = useRef<Rect | null>(null);
   // 拖动结束也会触发 click;用它吞掉"拖完那一下点击",避免悬浮球被拖动后立刻展开。
   const ballDragMovedRef = useRef(false);
-  const lastCollapsedRef = useRef(false);
 
   useEffect(() => {
+    if (!floating) {
+      // 独立窗口没有标签页归属,固定展开、位置铺满窗口(见下方 shellStyle)。
+      setTabState(DEFAULT_TAB_PANEL_STATE);
+      return;
+    }
     let cancelled = false;
-    loadPanelPrefs()
-      .then((loaded) => {
-        lastCollapsedRef.current = loaded.collapsed;
-        if (!cancelled) setPrefs(loaded);
-      })
+    loadTabPanelState()
+      .then(({ state }) => { if (!cancelled) setTabState(state); })
       .catch((error: unknown) => {
-        console.warn('QuickSEO: 读取面板偏好失败,使用默认值。', error);
-        if (!cancelled) setPrefs({ ...DEFAULT_PANEL_PREFS });
+        console.warn('QuickSEO: 读取本标签页面板状态失败,按默认状态处理。', error);
+        if (!cancelled) setTabState(DEFAULT_TAB_PANEL_STATE);
       });
-    const unsubscribe = onPanelPrefsChange((next) => {
-      // 折叠状态被别处改变(例如点了工具栏图标)时,解除当前标签页的临时收起。
-      if (lastCollapsedRef.current !== next.collapsed) setPeeking(false);
-      lastCollapsedRef.current = next.collapsed;
-      setPrefs(next);
-    });
+    const unsubscribe = onTabPanelStateChanged((next) => setTabState(next));
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, []);
+  }, [floating]);
 
   useEffect(() => {
     // 窗口缩放后重新计算位置,面板和悬浮球都会被收回视口内。
@@ -69,18 +63,19 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
 
   const panelShape = panelSize(viewport.width, viewport.height);
   const panelRect = clampRect(
-    draggedPanel ?? (prefs?.panel ? { ...panelShape, ...prefs.panel } : defaultPanelRect(viewport.width, viewport.height)),
+    draggedPanel ?? (tabState?.panel ? { ...panelShape, ...tabState.panel } : defaultPanelRect(viewport.width, viewport.height)),
     viewport,
   );
   const ballRect = clampRect(
-    draggedBall ?? (prefs?.ball ? { width: BALL_SIZE, height: BALL_SIZE, ...prefs.ball } : ballAtPanelCorner(panelRect)),
+    draggedBall ?? (tabState?.ball ? { width: BALL_SIZE, height: BALL_SIZE, ...tabState.ball } : ballAtPanelCorner(panelRect)),
     viewport,
   );
-  const hidden = floating && Boolean(prefs?.collapsed || peeking);
+  const hidden = floating && tabState?.collapsed === true;
 
-  function persist(patch: Partial<PanelPrefs>) {
-    setPrefs((previous) => (previous ? { ...previous, ...patch } : previous));
-    savePanelPrefs(patch).catch((error: unknown) => console.warn('QuickSEO: 保存面板偏好失败。', error));
+  /** 按补丁更新本标签页的面板状态(background 持有);本地先改,写入失败仅告警不打断交互。 */
+  function persistTabState(patch: Partial<TabPanelState>) {
+    setTabState((previous) => (previous ? { ...previous, ...patch } : previous));
+    saveTabPanelState(patch).catch((error: unknown) => console.warn('QuickSEO: 保存本标签页面板状态失败。', error));
   }
 
   const panelDrag = usePointerDrag({
@@ -98,7 +93,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
       setDraggedPanel(null);
       const settled = settledPanelRef.current;
       settledPanelRef.current = null;
-      if (moved && settled) persist({ panel: { left: settled.left, top: settled.top } });
+      if (moved && settled) persistTabState({ panel: { left: settled.left, top: settled.top } });
     },
   });
 
@@ -120,7 +115,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
       setDraggedBall(null);
       const settled = settledBallRef.current;
       settledBallRef.current = null;
-      if (moved && settled) persist({ ball: { left: settled.left, top: settled.top } });
+      if (moved && settled) persistTabState({ ball: { left: settled.left, top: settled.top } });
     },
   });
 
@@ -131,18 +126,17 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
   }
 
   function expandFromBall() {
-    setPeeking(false);
-    if (!prefs?.collapsed) return;
     // 悬浮球没被拖走时面板回到原位;拖过则让面板右上角对齐悬浮球。球的位置保留,下次折叠还在原地。
-    const patch: Partial<PanelPrefs> = { collapsed: false };
-    if (prefs.ball) {
+    const patch: Partial<TabPanelState> = { collapsed: false };
+    if (tabState?.ball) {
       const target = panelAtBall(ballRect, viewport.width, viewport.height);
       patch.panel = { left: target.left, top: target.top };
     }
-    persist(patch);
+    persistTabState(patch);
   }
 
-  if (!prefs) return null;
+  // 本标签页状态读完后再渲染,避免"先默认再跳变"的闪烁。
+  if (!tabState) return null;
 
   // 玻璃、圆角、投影在 global.css 的 .qs-shell 上;这里只管定位与尺寸。
   const shellStyle: React.CSSProperties = floating
@@ -187,7 +181,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
         >
           <SideNav tab={tab} onChange={setPanelTab} />
           {floating ? (
-            <button type="button" className="qs-shell__button" aria-label="折叠面板" title="折叠成悬浮球" onClick={() => persist({ collapsed: true })}>
+            <button type="button" className="qs-shell__button" aria-label="折叠面板" title="折叠成悬浮球" onClick={() => persistTabState({ collapsed: true })}>
               <IconMinus />
             </button>
           ) : (
@@ -205,7 +199,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
             <GooglePane />
           </div>
           <div style={{ display: tab === 'sim' ? undefined : 'none', flex: 1, minHeight: 0 }}>
-            <SimToolkit onPeek={() => setPeeking(true)} />
+            <SimToolkit />
           </div>
         </main>
       </div>

@@ -15,11 +15,6 @@ import type { SimTool } from './routes';
 
 const PANES: Record<SimTool, string> = { keywords: 'keywords-pane', whois: 'whois-pane', backlinks: 'backlinks-pane' };
 
-export interface SimToolkitOptions {
-  /** 需要看到原表行时(定位/WHOIS 定位)折叠 QuickSEO 悬浮面板。 */
-  onCollapse: () => void;
-}
-
 export interface SimToolkit {
   /** 显示某个工具的操作区;null 表示全部隐藏(此时只显示 React 侧的滑块开关)。 */
   showTool(tool: SimTool | null): void;
@@ -28,7 +23,7 @@ export interface SimToolkit {
   destroy(): void;
 }
 
-export function createSimToolkit(container: HTMLElement, options: SimToolkitOptions): SimToolkit {
+export function createSimToolkit(container: HTMLElement): SimToolkit {
   const shadow = container.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>
@@ -121,9 +116,8 @@ export function createSimToolkit(container: HTMLElement, options: SimToolkitOpti
     </style>`;
 
   const copyText = (text: string) => copyTextViaShadow(shadow, text);
-  const keywords = mountKeywordsPane(shadow, { onCollapse: options.onCollapse });
+  const keywords = mountKeywordsPane(shadow);
   const whois = mountWhois(shadow, copyText, cell => {
-    options.onCollapse();
     cell.scrollIntoView({ block: 'center', inline: 'nearest' });
   });
   const backlinks = mountBacklinks(shadow, copyText);

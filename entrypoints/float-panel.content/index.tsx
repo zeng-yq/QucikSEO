@@ -8,8 +8,9 @@ import panelCss from './styles/global.css?inline';
 
 /**
  * 全站注入的悬浮面板(content script + Shadow DOM)。
- * 常驻显示;折叠状态与位置由所有标签页共享(见 lib/float-panel/prefs.ts)。
- * 当前页面是 Google 搜索结果页或 Similarweb 关键词/SERP 快照报表时,自动展开到对应页签。
+ * 折叠状态与面板/悬浮球位置都按标签页独立记忆(见 lib/float-panel/tab-state.ts):
+ * 新标签页与普通网页默认折叠成悬浮球,不打扰用户;面板在这些页面上有实际效果时才自动展开。
+ * 当前页面是 Google 搜索结果页或 Similarweb 关键词/SERP 快照报表时,自动切到对应页签并展开。
  * background 在补注入前后会用 ping 消息探测面板是否已挂载。
  */
 export default defineContentScript({
@@ -24,9 +25,9 @@ export default defineContentScript({
     style.textContent = panelCss;
     shadow.append(style);
     document.documentElement.append(host);
-    // 先按当前页面设好本标签页的页签、确保面板展开,再挂载;面板第一次渲染就是目标状态,避免先折叠再弹开。
+    // 先按当前页面设好页签、需要时自动展开,再挂载;面板第一次渲染就是目标状态,避免先折叠再弹开。
     applyAutoOpenPrefs(location.href)
-      .catch((error: unknown) => console.warn('QuickSEO: 自动展开面板失败,保持原有状态。', error))
+      .catch((error: unknown) => console.warn('QuickSEO: 设置面板初始状态失败,保持默认折叠。', error))
       .finally(() => {
         createRoot(shadow).render(<PanelRoot />);
         registerPanelPingResponder();

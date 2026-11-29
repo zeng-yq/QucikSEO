@@ -10,6 +10,7 @@ import { isSerpReport } from './whois-rules';
 import { readReport, goToPage, keywordRows, preloadKeywordPages, type KeywordRow, type ReportState } from './report';
 import { loadExtractionSettings, saveExtractionSettings } from './extraction-settings';
 import { appendShadowTemplate } from './shadow-template';
+import { openAnchorInBackground } from '../open-tab';
 
 const matchAttribute = 'data-sim-new-keyword-match';
 const selectedAttribute = 'data-sim-new-keyword-selected';
@@ -81,18 +82,13 @@ interface ExtractionFormValues {
   maximumPages: number | null;
 }
 
-export interface KeywordsPaneOptions {
-  /** 需要看到原表行时(定位)折叠 QuickSEO 悬浮面板。 */
-  onCollapse: () => void;
-}
-
 export interface KeywordsPane {
   /** 报表路由变化:中止旧预读并重置;新路由是关键词报表时自动后台预读。 */
   onRoute(hash: string): void;
   destroy(): void;
 }
 
-export function mountKeywordsPane(root: ShadowRoot, options: KeywordsPaneOptions): KeywordsPane {
+export function mountKeywordsPane(root: ShadowRoot): KeywordsPane {
   appendShadowTemplate(root, TEMPLATE);
   const get = (id: string) => root.getElementById(id)!;
   const getButton = (id: string) => root.getElementById(id) as HTMLButtonElement;
@@ -232,6 +228,8 @@ export function mountKeywordsPane(root: ShadowRoot, options: KeywordsPaneOptions
           serp.rel = 'noopener';
           serp.textContent = '看 SERP';
           serp.setAttribute('aria-label', `查看 ${match.keyword} 的 SERP 市场参与者`);
+          // 普通左键点击在后台新标签页打开,焦点留在当前页,便于连续打开多个
+          openAnchorInBackground(serp);
           page.append(serp);
         }
       }
@@ -439,7 +437,6 @@ export function mountKeywordsPane(root: ShadowRoot, options: KeywordsPaneOptions
       const selected = report.rows.find(row => row.keyword === match.keyword
         && row.recent === match.recent && row.average === match.average);
       if (!selected) throw new Error('原行的数据或位置已改变，请重新提取。');
-      options.onCollapse();
       highlightRows(report);
       selected.element.setAttribute(selectedAttribute, '');
       selected.element.scrollIntoView({ block: 'center', inline: 'nearest' });

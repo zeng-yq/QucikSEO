@@ -7,6 +7,7 @@
 import { extractGoogleResults, isGoogleSearchPage, readSiteDataStats, type GoogleResult } from './rules';
 import { isWithinMonths } from '../sim/whois-rules';
 import { copyTextViaShadow } from '../copy-text';
+import { openAnchorInBackground } from '../open-tab';
 import type { WhoisLookupResult } from '../sim/rdap';
 
 interface GoogleRow {
@@ -173,6 +174,8 @@ export function mountGooglePane(container: HTMLElement): GooglePane {
       open.title = `在新标签页打开 ${row.domain}`;
       open.setAttribute('aria-label', `在新标签页打开 ${row.domain}`);
       open.innerHTML = externalIcon;
+      // 普通左键点击在后台新标签页打开,焦点留在当前页,便于连续打开多个
+      openAnchorInBackground(open);
       const single = document.createElement('button');
       single.type = 'button';
       single.className = 'copy-one';

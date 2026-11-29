@@ -11,7 +11,7 @@ const KEYWORD_REPORT_ENTRY = `${SIM_ORIGIN}/#/organicsearch/pageAnalysis/website
 function mount(): { toolkit: SimToolkit; shadow: ShadowRoot } {
   const host = document.createElement('div');
   document.body.append(host);
-  const toolkit = createSimToolkit(host, { onCollapse() {} });
+  const toolkit = createSimToolkit(host);
   return { toolkit, shadow: host.shadowRoot! };
 }
 

@@ -76,6 +76,7 @@ function resetChromeMock() {
   memStore.clear();
   onChangedListeners.length = 0;
   runtimeMessageListeners.length = 0;
+  tabsOnRemovedListeners.length = 0;
   chromeMocks.tabsSendMessage.mockReset().mockImplementation(() => Promise.reject(new Error('Receiving end does not exist.')));
   chromeMocks.tabsQuery.mockReset().mockResolvedValue([]);
   chromeMocks.tabsCreate.mockReset().mockResolvedValue({ id: 99 } as chrome.tabs.Tab);
@@ -88,12 +89,16 @@ function resetChromeMock() {
 type RuntimeMessageListener = (message: unknown, sender: unknown, sendResponse: (response?: unknown) => void) => void;
 const runtimeMessageListeners: RuntimeMessageListener[] = [];
 
+// tabs.onRemoved 监听器（background 注册；测试里手动触发，模拟标签页关闭）
+type TabsOnRemovedListener = (tabId: number, removeInfo: unknown) => void;
+const tabsOnRemovedListeners: TabsOnRemovedListener[] = [];
+
 /** 模拟向内容脚本发送运行时消息；监听器同步或异步回应都接受,无人回应时像真实 API 一样拒绝。 */
-export function sendRuntimeMessage(message: unknown): Promise<unknown> {
+export function sendRuntimeMessage(message: unknown, sender: unknown = {}): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let responded = false;
     for (const cb of [...runtimeMessageListeners]) {
-      cb(message, {}, (response) => {
+      cb(message, sender, (response) => {
         responded = true;
         resolve(response);
       });
@@ -103,6 +108,18 @@ export function sendRuntimeMessage(message: unknown): Promise<unknown> {
       if (!responded) reject(new Error('Receiving end does not exist.'));
     }, 0);
   });
+}
+
+/** 模拟 background 用 tabs.sendMessage 定向发给本标签页内容脚本的消息(无需回应)。 */
+export function sendTabMessage(message: unknown): void {
+  for (const cb of [...runtimeMessageListeners]) {
+    cb(message, { tab: { id: 1 } }, () => {});
+  }
+}
+
+/** 模拟指定标签页被关闭,触发 background 的 onRemoved 监听器。 */
+export function fireTabsOnRemoved(tabId: number): void {
+  for (const cb of [...tabsOnRemovedListeners]) cb(tabId, { windowId: 1, isWindowClosing: false });
 }
 
 const chromeMock = {
@@ -137,6 +154,14 @@ const chromeMock = {
     query: chromeMocks.tabsQuery,
     remove: () => Promise.resolve(),
     sendMessage: chromeMocks.tabsSendMessage,
+    onRemoved: {
+      addListener: (cb: TabsOnRemovedListener) => { tabsOnRemovedListeners.push(cb); },
+      removeListener: (cb: TabsOnRemovedListener) => {
+        const i = tabsOnRemovedListeners.indexOf(cb);
+        if (i >= 0) tabsOnRemovedListeners.splice(i, 1);
+      },
+      hasListener: () => false,
+    },
   },
   scripting: { executeScript: chromeMocks.executeScript },
   windows: { create: chromeMocks.windowsCreate },

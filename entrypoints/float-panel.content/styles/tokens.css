@@ -1,39 +1,55 @@
 /* 悬浮面板注入在页面 shadow root 内,变量挂在 :host 才能被面板内容解析;
-   独立窗口页面(entrypoints/panel)是 light DOM,同一份变量挂在 :root 上。 */
+   独立窗口页面(entrypoints/panel)是 light DOM,同一份变量挂在 :root 上。
+
+   风格:纸面编辑风(完整提取自 tryhaircutai.com 实际样式)。
+   暖白纸底、墨色文字、1px 墨线、铁锈红只做点缀(悬停、聚焦、少量强调);
+   交互元素一律直角,几乎不用投影,层级靠填充色阶与细线;标题用衬线,中文落宋体。 */
 :host, :root {
   /* color */
-  --color-primary: #cc785c;
-  --color-primary-active: #a9583e;
-  --color-primary-disabled: #e6dfd8;
-  --color-ink: #141413;
-  --color-body: #3d3d3a;
-  --color-body-strong: #252523;
-  --color-muted: #6c6a64;
-  --color-muted-soft: #8e8b82;
-  --color-hairline: #e6dfd8;
-  --color-hairline-soft: #ebe6df;
-  --color-canvas: #faf9f5;
-  --color-surface-soft: #f5f0e8;
-  --color-surface-card: #efe9de;
-  --color-surface-cream-strong: #e8e0d2;
-  --color-surface-dark: #181715;
-  --color-surface-dark-elevated: #252320;
-  --color-on-primary: #ffffff;
-  --color-on-dark: #faf9f5;
-  --color-on-dark-soft: #a09d96;
-  --color-success: #5db872;
-  --color-warning: #d4a017;
-  --color-error: #c64545;
+  --color-primary: #111111;            /* 主操作:墨底纸字,不是彩色 */
+  --color-primary-active: #2a2926;     /* 主操作 hover(墨 90% 在纸上的等效实色) */
+  --color-primary-disabled: #d8d3ca;
+  --color-on-primary: #f7f6f2;
+  --color-accent: #8a3324;             /* 铁锈红:ring、输入框聚焦、关键词链接、少量强调 */
+  --color-accent-strong: #6e2a1d;      /* 铁锈红 hover 加深一档 */
+  --color-ink: #111111;
+  --color-body: #44403b;
+  --color-body-strong: #111111;
+  --color-muted: #5f5b55;
+  --color-muted-soft: #8a857e;
+  --color-hairline: #1111112e;         /* 细线:墨 18% */
+  --color-hairline-soft: #1111111f;    /* 分隔线:墨 12% */
+  --color-border-strong: #111111e0;    /* 重线、选中描边:墨 88% */
+  --color-canvas: #f7f6f2;             /* 纸面底色 */
+  --color-surface-soft: #eeeae2;       /* 次级填充 */
+  --color-surface-card: #fffdf8;       /* 卡片表面 */
+  --color-surface-cream-strong: #efe1dc; /* blush 悬停填充 */
+  --color-surface-elevated: #fffdf8;   /* 悬浮层/弹层 */
+  --color-surface-dark: #111111;
+  --color-surface-dark-elevated: #2a2926;
+  --color-glass-stroke: #1111112e;
+  --color-on-dark: #f7f6f2;
+  --color-on-dark-soft: #5f5b55;
+  --color-input: #bdb7ae;              /* 输入框描边 */
+  --color-selection: #e5d2cf;          /* 选中文字底色:铁锈红叠纸面的等效实色 */
+  --color-success: #2f8f6b;
+  --color-warning: #a65f00;
+  --color-error: #d03027;
 
-  /* radius */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* shadow:扁平风,只有浮层一点极轻的分离阴影 */
+  --shadow-float: 0 0 0 1px #1111112e, 0 18px 40px -24px rgba(17, 17, 17, 0.25);
+  --shadow-ball: 0 10px 24px -12px rgba(17, 17, 17, 0.35);
+  --overlay: rgba(17, 17, 17, 0.32);
+
+  /* radius:直角为主(站点把交互元素的圆角全部归零);仅个别小元素留 2 到 6px */
+  --radius-xs: 0px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
   --radius-pill: 9999px;
 
-  /* spacing */
+  /* spacing:4px 基数网格 */
   --space-xxs: 4px;
   --space-xs: 8px;
   --space-sm: 12px;
@@ -41,8 +57,9 @@
   --space-lg: 24px;
   --space-xl: 32px;
 
-  /* typography */
-  --font-serif: 'EB Garamond', 'Tiempos Headline', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* typography:标题衬线(中文落系统宋体),正文 Inter 之后跟随系统字体 */
+  --font-display: 'Playfair Display', Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
+  --font-serif: 'Playfair Display', Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }

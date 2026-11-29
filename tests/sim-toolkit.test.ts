@@ -3,6 +3,7 @@ import { createSimToolkit, type SimToolkit } from '../lib/sim/toolkit';
 import { EXTRACTION_SETTINGS_STORAGE_KEY } from '../lib/sim/extraction-settings';
 import { PRELOAD_START_EVENT } from '../lib/sim/events';
 import { SIM_ORIGIN } from '../lib/sim/routes';
+import { WHOIS_SETTINGS_STORAGE_KEY } from '../lib/sim/whois-settings';
 
 // 手动打开的关键词报表入口形态(28 天、不带 key)
 const KEYWORD_REPORT_ENTRY = `${SIM_ORIGIN}/#/organicsearch/pageAnalysis/website-keyword-v2/*/999/28d`;
@@ -39,19 +40,34 @@ describe('createSimToolkit', () => {
     expect(hiddenPanes(shadow)).toEqual(['keywords-pane', 'whois-pane', 'backlinks-pane']);
   });
 
-  it('齿轮开关打开提取设置弹窗;点背景或 × 关闭', () => {
+  it('两个齿轮各自打开自己的设置弹窗;点背景或 × 关闭', () => {
     const { toolkit, shadow } = mount();
     const toggle = shadow.getElementById('settings-toggle')!;
     const backdrop = shadow.getElementById('settings-backdrop')!;
+    const whoisToggle = shadow.getElementById('whois-settings-toggle')!;
+    const whoisBackdrop = shadow.getElementById('whois-settings-backdrop')!;
     expect(backdrop.hidden).toBe(true);
+    expect(whoisBackdrop.hidden).toBe(true);
+    // 关键词档:提取设置
     toggle.click();
     expect(backdrop.hidden).toBe(false);
+    expect(whoisBackdrop.hidden).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     backdrop.click();
     expect(backdrop.hidden).toBe(true);
     toggle.click();
     (shadow.getElementById('settings-close') as HTMLButtonElement).click();
     expect(backdrop.hidden).toBe(true);
+    // SERP 档:新站查找设置,与提取设置互不相干
+    whoisToggle.click();
+    expect(whoisBackdrop.hidden).toBe(false);
+    expect(backdrop.hidden).toBe(true);
+    expect(whoisToggle.getAttribute('aria-expanded')).toBe('true');
+    whoisBackdrop.click();
+    expect(whoisBackdrop.hidden).toBe(true);
+    whoisToggle.click();
+    (shadow.getElementById('whois-settings-close') as HTMLButtonElement).click();
+    expect(whoisBackdrop.hidden).toBe(true);
     toolkit.destroy();
   });
 
@@ -77,6 +93,18 @@ describe('createSimToolkit', () => {
     pages.dispatchEvent(new Event('change'));
     const stored = await chrome.storage.local.get(EXTRACTION_SETTINGS_STORAGE_KEY);
     expect(stored[EXTRACTION_SETTINGS_STORAGE_KEY]).toEqual({ threshold: 3, minimumRecent: null, maximumPages: 7 });
+    toolkit.destroy();
+  });
+
+  it('修改查找月数后保存到扩展本地', async () => {
+    const { toolkit, shadow } = mount();
+    await Promise.resolve();
+    const months = shadow.getElementById('whois-months') as HTMLInputElement;
+    months.value = '8';
+    months.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const stored = await chrome.storage.local.get(WHOIS_SETTINGS_STORAGE_KEY);
+    expect(stored[WHOIS_SETTINGS_STORAGE_KEY]).toEqual({ months: 8 });
     toolkit.destroy();
   });
 

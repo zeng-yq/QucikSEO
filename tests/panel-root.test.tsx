@@ -98,16 +98,30 @@ describe('PanelRoot(悬浮面板)', () => {
     expect(await storedPrefs()).toMatchObject({ collapsed: false });
   });
 
-  it('拖走悬浮球再展开:面板右上角对齐悬浮球', async () => {
+  it('拖走悬浮球再展开:面板右上角对齐悬浮球,球的位置保留', async () => {
     await chrome.storage.local.set({
       [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true, ball: { left: 758, top: 146 } },
     });
     render(<PanelRoot />);
     fireEvent.click(await screen.findByLabelText('展开 QuickSEO'));
     // 面板高 640,在 768 高的视口里最多到 top=120(留 8px 边距),所以 146 被收回
-    expect(await storedPrefs()).toMatchObject({ collapsed: false, ball: null, panel: { left: 758 + 44 - 390, top: 120 } });
+    expect(await storedPrefs()).toMatchObject({ collapsed: false, ball: { left: 758, top: 146 }, panel: { left: 758 + 44 - 390, top: 120 } });
     await waitFor(() => expect(shell(document.body).style.display).toBe('flex'));
     expect(shell(document.body).style.left).toBe('412px');
+  });
+
+  it('拖走悬浮球,展开再折叠:球回到拖动后的位置,而不是面板角上', async () => {
+    await chrome.storage.local.set({
+      [PANEL_PREFS_STORAGE_KEY]: { ...DEFAULT_PANEL_PREFS, collapsed: true, ball: { left: 758, top: 146 } },
+    });
+    render(<PanelRoot />);
+    fireEvent.click(await screen.findByLabelText('展开 QuickSEO'));
+    await waitFor(() => expect(shell(document.body).style.display).toBe('flex'));
+    fireEvent.click(screen.getByLabelText('折叠面板'));
+    await waitFor(() => expect(ball()).toBeInTheDocument());
+    expect(ball().style.left).toBe('758px');
+    expect(ball().style.top).toBe('146px');
+    expect(await storedPrefs()).toMatchObject({ collapsed: true, ball: { left: 758, top: 146 } });
   });
 
   it('拖动面板:保存位置;折叠后悬浮球贴在面板右上角', async () => {

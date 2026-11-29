@@ -7,14 +7,14 @@ import type { Point } from './geometry';
 
 export const PANEL_PREFS_STORAGE_KEY = 'quickseo:panel-prefs';
 
-export type PanelTab = 'sites' | 'sim';
+export type PanelTab = 'sites' | 'google' | 'sim';
 
 export interface PanelPrefs {
   /** true 表示折叠成悬浮球。 */
   collapsed: boolean;
   /** 面板左上角;null 表示停在默认位置(右下角)。 */
   panel: Point | null;
-  /** 悬浮球左上角;null 表示跟随面板右上角。 */
+  /** 悬浮球最近一次拖到的左上角;null 表示没拖过,折叠时贴在面板右上角。 */
   ball: Point | null;
   /** 最近打开的顶层页签。 */
   tab: PanelTab;
@@ -36,7 +36,7 @@ export function normalizePanelPrefs(value: unknown): PanelPrefs {
     collapsed: raw.collapsed === true,
     panel: readPoint(raw.panel),
     ball: readPoint(raw.ball),
-    tab: raw.tab === 'sim' ? 'sim' : 'sites',
+    tab: raw.tab === 'sim' || raw.tab === 'google' ? raw.tab : 'sites',
   };
 }
 

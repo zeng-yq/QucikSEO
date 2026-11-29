@@ -1,18 +1,8 @@
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary';
 }
-const styles: Record<string, React.CSSProperties> = {
-  primary: { background: 'var(--color-primary)', color: 'var(--color-on-primary)', border: 'none' },
-  secondary: { background: 'var(--color-canvas)', color: 'var(--color-ink)', border: '1px solid var(--color-hairline)' },
-};
-export default function Button({ variant = 'primary', style, ...rest }: ButtonProps) {
-  return (
-    <button
-      {...rest}
-      style={{
-        height: 32, padding: '0 16px', borderRadius: 'var(--radius-md)',
-        fontSize: 13, fontWeight: 500, lineHeight: 1, ...styles[variant], ...style,
-      }}
-    />
-  );
+/** 基础样式与 hover/active 在 global.css 的 .qs-btn;这里只挂类名,调用方的内联覆盖仍然生效。 */
+export default function Button({ variant = 'primary', style, className, ...rest }: ButtonProps) {
+  const variantClass = `qs-btn qs-btn--${variant}`;
+  return <button {...rest} className={className ? `${variantClass} ${className}` : variantClass} style={style} />;
 }

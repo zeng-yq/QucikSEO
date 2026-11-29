@@ -5,6 +5,7 @@
  */
 
 import { normalizeDomain, registrationDate, isSerpReport } from './whois-rules';
+import { isGoogleSearchPage } from '../google/rules';
 
 // IANA bootstrap 目录里只信任这些注册局端点;与 wxt.config.ts 的 host_permissions 保持同步。
 const RDAP_HOST_ORIGINS = new Set([
@@ -131,12 +132,13 @@ function lookup(domain: string): Promise<WhoisLookupResult> {
   return request;
 }
 
-/** 注册 sim-whois-lookup 消息处理(仅信任来自 sim.3ue.co SERP 报表页的请求)。 */
+/** 注册 domain-whois-lookup 消息处理(仅信任 sim.3ue.co SERP 报表页与 Google 搜索结果页)。 */
 export function registerWhoisLookup(): void {
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if ((message as { type?: string })?.type !== 'sim-whois-lookup' || !sender.url) return;
+    if ((message as { type?: string })?.type !== 'domain-whois-lookup' || !sender.url) return;
     const url = new URL(sender.url);
-    if (url.origin !== 'https://sim.3ue.co' || !isSerpReport(url.hash)) return;
+    const trusted = (url.origin === 'https://sim.3ue.co' && isSerpReport(url.hash)) || isGoogleSearchPage(url.href);
+    if (!trusted) return;
     const domain = normalizeDomain((message as { domain?: unknown }).domain);
     if (!domain) {
       respond({ state: 'invalid' });

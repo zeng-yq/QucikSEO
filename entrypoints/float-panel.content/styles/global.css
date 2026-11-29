@@ -5,7 +5,7 @@
 /* all: initial 隔离宿主页面样式,再自带字体与配色。 */
 :host {
   all: initial;
-  color: var(--color-ink);
+  color: var(--color-body);
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.5;
@@ -14,9 +14,12 @@
 
 * { box-sizing: border-box; }
 
+::selection { background: var(--color-selection); }
+
 h1, h2, h3 {
-  font-family: var(--font-serif);
-  font-weight: 400;
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
   color: var(--color-ink);
   margin: 0;
 }
@@ -24,15 +27,26 @@ h1, h2, h3 {
 button { font-family: var(--font-sans); cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
-/* 面板外壳 */
+/* 面板外壳:纸面底、直角、1px 墨线描边加一点极轻的分离阴影 */
 .qs-shell {
   flex-direction: column;
   overflow: hidden;
+  border-radius: 0;
   background: var(--color-canvas);
+  color: var(--color-body);
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
+  animation: qs-fade-up 0.22s ease;
+}
+/* 独立窗口模式:撑满视口,去掉描边与投影 */
+.qs-shell--page {
+  box-shadow: none;
+}
+@keyframes qs-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .qs-shell__header {
   display: flex;
@@ -51,12 +65,12 @@ button:disabled { cursor: not-allowed; }
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: transparent;
   color: var(--color-muted);
-  transition: background .12s ease, color .12s ease;
+  transition: color .15s ease, background-color .15s ease;
 }
-.qs-shell__button:hover { background: var(--color-surface-card); color: var(--color-ink); }
+.qs-shell__button:hover { background: var(--color-surface-soft); color: var(--color-ink); }
 .qs-shell__body {
   flex: 1;
   min-width: 0;
@@ -66,7 +80,7 @@ button:disabled { cursor: not-allowed; }
   overflow: hidden;
 }
 
-/* 折叠后的悬浮球:贴在面板右上角,点击展开,按住可拖动 */
+/* 折叠后的悬浮球:墨色方块贴在面板右上角,点击展开,按住可拖动 */
 .qs-ball {
   position: fixed;
   z-index: 2147483647;
@@ -75,25 +89,26 @@ button:disabled { cursor: not-allowed; }
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid rgba(20, 20, 19, 0.08);
-  border-radius: 50%;
+  border: none;
+  border-radius: 0;
   background: var(--color-primary);
-  color: var(--color-on-primary);
-  box-shadow: 0 8px 20px rgba(8, 14, 60, 0.22);
+  box-shadow: var(--shadow-ball);
   cursor: grab;
   user-select: none;
   touch-action: none;
-  transition: transform .12s ease, background-color .12s ease;
+  transition: background-color .15s ease, transform .15s ease;
 }
-.qs-ball:hover { background: var(--color-primary-active); transform: scale(1.06); }
+.qs-ball:hover { background: var(--color-primary-active); }
+.qs-ball:active { transform: scale(0.98); }
 .qs-ball[data-dragging="true"] { cursor: grabbing; transform: scale(1.02); }
 .qs-ball__logo { display: block; width: 24px; height: 24px; pointer-events: none; }
 
 /* Similarweb 工具箱 */
 .sim { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.sim__pane { display: flex; flex-direction: column; flex: 1; min-height: 0; border-top: 1px solid var(--color-hairline); }
+.sim__pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-/* 顶部滑块开关:当前页面是哪种报表就自动滑到对应一档;点击只切换下方操作区 */
+/* 顶部滑块开关:当前页面是哪种报表就自动滑到对应一档;点击只切换下方操作区。
+   选中一档 = 墨底纸字(与站点分段页签同规格)。 */
 .sim-switch {
   position: relative;
   display: grid;
@@ -101,7 +116,7 @@ button:disabled { cursor: not-allowed; }
   margin: var(--space-sm) var(--space-md) 0;
   padding: 3px;
   border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background: var(--color-surface-soft);
 }
 .sim-switch__thumb {
@@ -110,10 +125,9 @@ button:disabled { cursor: not-allowed; }
   bottom: 3px;
   left: 3px;
   width: calc(50% - 3px);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill);
-  background: var(--color-canvas);
-  box-shadow: 0 1px 3px rgba(8, 14, 60, 0.10);
+  border: none;
+  border-radius: 0;
+  background: var(--color-primary);
   transition: transform .15s ease;
 }
 .sim-switch__thumb[data-position="right"] { transform: translateX(100%); }
@@ -122,7 +136,7 @@ button:disabled { cursor: not-allowed; }
   z-index: 1;
   height: 30px;
   border: none;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background: transparent;
   font-size: 12px;
   color: var(--color-muted);
@@ -130,13 +144,15 @@ button:disabled { cursor: not-allowed; }
   cursor: pointer;
   transition: color .15s ease;
 }
-.sim-switch__option:hover { color: var(--color-body); }
-.sim-switch__option.is-active { color: var(--color-primary); font-weight: 600; }
+.sim-switch__option:hover { color: var(--color-ink); }
+.sim-switch__option.is-active { color: var(--color-on-primary); font-weight: 600; }
 
-/* 操作区顶部的「当前页面不可提取」类提示 */
-.sim-blocked { margin: 0; padding: var(--space-xxs) var(--space-md) 0; font-size: 12px; line-height: 1.6; color: var(--color-warning); }
+/* 操作区顶部的「当前页面不可提取」类提示;链接常驻下划线,一眼看得出可以点 */
+.sim-blocked { margin: 0; padding: var(--space-sm) var(--space-md) 0; font-size: 12px; line-height: 1.6; color: var(--color-warning); }
+.sim-blocked__link { color: var(--color-accent); cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.sim-blocked__link:hover { color: var(--color-accent-strong); }
 
-/* 一行三个工具按钮:能用的高亮成主色,不能用显示「打开 XX 报表」 */
+/* 一行三个工具按钮:能用的高亮成墨底主按钮,不能用显示「打开 XX 报表」 */
 .sim-tools { display: flex; gap: var(--space-xxs); }
 .sim-tool {
   flex: 1;
@@ -144,17 +160,17 @@ button:disabled { cursor: not-allowed; }
   height: 34px;
   padding: 0 var(--space-xxs);
   border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill);
-  background: var(--color-canvas);
+  border-radius: 0;
+  background: transparent;
   color: var(--color-body);
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .12s ease, color .12s ease, border-color .12s ease;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .1s ease;
 }
-.sim-tool:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary-active); }
+.sim-tool:hover:not(:disabled) { background: var(--color-surface-cream-strong); color: var(--color-ink); }
 .sim-tool:disabled { cursor: default; color: var(--color-muted-soft); }
 .sim-tool--ready:not(:disabled) {
   border-color: var(--color-primary);
@@ -163,8 +179,9 @@ button:disabled { cursor: not-allowed; }
   font-weight: 600;
 }
 .sim-tool--ready:not(:disabled):hover { background: var(--color-primary-active); border-color: var(--color-primary-active); }
+.sim-tool--ready:not(:disabled):active { transform: scale(0.98); }
 
-/* 头部左侧导航:常用网站 / Similarweb,每项一个专属 logo */
+/* 头部左侧导航:常用网站 / Similarweb,每项一个专属 logo;选中 = 墨底纸字 */
 .side-nav {
   display: flex;
   gap: 4px;
@@ -177,25 +194,25 @@ button:disabled { cursor: not-allowed; }
   height: 30px;
   padding: 0 10px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: 0;
   background: transparent;
   font-size: 12px;
   color: var(--color-muted);
   white-space: nowrap;
   cursor: pointer;
-  transition: background .12s ease, color .12s ease;
+  transition: background-color .15s ease, color .15s ease;
 }
-.side-nav__item:hover { background: var(--color-surface-card); color: var(--color-ink); }
+.side-nav__item:hover { background: var(--color-surface-cream-strong); color: var(--color-ink); }
 .side-nav__item.is-active {
-  background: var(--color-surface-cream-strong);
-  color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-weight: 500;
 }
 .side-nav__icon { display: inline-flex; flex-shrink: 0; line-height: 0; }
 .side-nav__icon img { display: block; width: 16px; height: 16px; object-fit: contain; }
 .side-nav__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 工具入口瓦片(ToolPanel 内网格单元) */
+/* 工具入口瓦片(ToolPanel 内网格单元):卡片底 + 1px 墨线,悬停换 blush 填充 */
 .tool-card {
   display: flex;
   align-items: center;
@@ -203,37 +220,70 @@ button:disabled { cursor: not-allowed; }
   width: 100%;
   text-align: left;
   background: var(--color-surface-card);
-  border: none;
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: 0;
   padding: 10px 12px;
   cursor: pointer;
-  transition: background .12s ease;
+  transition: background-color .15s ease, border-color .15s ease;
 }
-.tool-card:hover { background: var(--color-surface-cream-strong); }
+.tool-card:hover { background: var(--color-surface-cream-strong); border-color: var(--color-border-strong); }
 .tool-card.is-disabled { cursor: not-allowed; }
-.tool-card.is-disabled:hover { background: var(--color-surface-card); }
-.tool-card__icon { display: inline-flex; color: var(--color-primary); line-height: 0; }
+.tool-card.is-disabled:hover { background: var(--color-surface-card); border-color: var(--color-hairline); }
+.tool-card__icon { display: inline-flex; color: var(--color-accent); line-height: 0; }
 .tool-card__title { display: block; font-size: 13px; font-weight: 500; color: var(--color-ink); }
 .tool-card__subtitle { display: block; font-size: 11px; color: var(--color-muted); margin-top: 1px; }
 
-/* 平台开关 chip */
+/* 平台开关 chip:透明底 + 1px 墨线;选中 = 站点瓦片同款 2px 墨色描边 + 2px 空隙 */
 .platform-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill);
-  background: var(--color-canvas);
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
   color: var(--color-muted);
   font-size: 13px;
   cursor: pointer;
-  transition: background .12s ease, color .12s ease, border-color .12s ease;
+  transition: background-color .15s ease, color .15s ease, box-shadow .2s cubic-bezier(.4, 0, .2, 1);
 }
-.platform-chip:hover { background: var(--color-surface-card); }
+.platform-chip:hover { background: var(--color-surface-soft); color: var(--color-ink); }
 .platform-chip.is-active {
-  background: var(--color-surface-cream-strong);
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  background: var(--color-surface-card);
+  color: var(--color-ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 2px var(--color-canvas), 0 0 0 4px var(--color-border-strong);
+}
+
+/* 通用按钮(Button 组件挂类名;hover/active 效果只能写在 CSS) */
+.qs-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease;
+}
+.qs-btn:active:not(:disabled) { transform: scale(0.98); }
+.qs-btn--primary { background: var(--color-primary); color: var(--color-on-primary); border: none; }
+.qs-btn--primary:hover:not(:disabled) { background: var(--color-primary-active); }
+.qs-btn--secondary { background: transparent; color: var(--color-ink); border: 1px solid var(--color-hairline); }
+.qs-btn--secondary:hover:not(:disabled) { background: var(--color-surface-cream-strong); border-color: var(--color-border-strong); }
+
+/* 输入框:1px 灰边,聚焦换铁锈红描边 */
+.qs-textarea:focus-visible { border-color: var(--color-accent); }
+
+button:focus-visible, input:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* 尊重系统减弱动效设置:全部禁用 */
+@media (prefers-reduced-motion: reduce) {
+  .qs-shell, .qs-shell *, .qs-ball {
+    animation: none !important;
+    transition: none !important;
+  }
 }

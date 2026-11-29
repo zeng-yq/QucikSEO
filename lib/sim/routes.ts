@@ -11,6 +11,12 @@ import { normalizeDomain } from './whois-rules';
 
 export const SIM_ORIGIN = 'https://sim.3ue.co';
 
+/** 空白的 28 天关键词报表:不带域名,打开后在报表顶栏填写网站。 */
+export const KEYWORD_REPORT_URL = `${SIM_ORIGIN}/#/organicsearch/pageAnalysis/website-keyword-v2/united-states/999/28d`;
+
+/** 空白的 SERP 快照报表:不带关键词,打开后在报表里填写。 */
+export const SERP_REPORT_URL = `${SIM_ORIGIN}/#/digitalsuite/acquisition/keyword/organic/search/999/28d/keywordAnalysis_2`;
+
 export type SimTool = 'keywords' | 'whois' | 'backlinks';
 
 export type SimRoute =

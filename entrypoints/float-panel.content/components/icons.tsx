@@ -68,3 +68,13 @@ export function IconTrophy({ size = 16 }: IconProps) {
     </svg>
   );
 }
+
+/** Google 搜索快照 — 放大镜(表「搜索结果」)。 */
+export function IconSearch({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}

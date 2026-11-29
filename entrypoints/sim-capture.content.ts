@@ -125,7 +125,7 @@ function hookKeywordFetch(): void {
         || !Number.isInteger(initial?.TotalCount as number) || (initial!.TotalCount as number) < 1) {
       throw new Error('关键词报表暂无可预读的数据。');
     }
-    // maximumPages 是面板设置里的「提取前页数」;null 表示全部页
+    // maximumPages 是面板设置里的「提取页数」;null 表示全部页
     const total = Math.ceil((initial!.TotalCount as number) / pageSize);
     const lastPage = maximumPages === null ? total : Math.min(total, maximumPages);
     const pages: ReturnType<typeof rowsFrom>[] = [];

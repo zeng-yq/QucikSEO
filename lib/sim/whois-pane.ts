@@ -3,6 +3,7 @@
  * root 为工具箱 shadow root;DOM 查询针对 sim.3ue.co 页面本身。
  */
 
+import { currentWhoisSettings, loadWhoisSettings, saveWhoisSettings } from './whois-settings';
 import { normalizeDomain, isWithinMonths, isSerpReport } from './whois-rules';
 
 const cellSelector = '[data-automation-column-key="Domain"][data-table-row]';
@@ -70,10 +71,8 @@ export function mountWhois(
   const meter = get('whois-meter') as HTMLProgressElement;
   const status = get('whois-status');
   const results = get('whois-results');
-  const showLabel = 'WHOIS 显示新站';
   let active: WhoisSession | null = null;
   let pending: { hash: string; signature: string; timer: number } | null = null;
-  let wantsResults = false;
 
   function cleanMarks() {
     for (const badge of document.querySelectorAll(`[${dateAttribute}]`)) badge.remove();
@@ -85,11 +84,10 @@ export function mountWhois(
     for (const { cell, link, domain } of rows) {
       const date = findingDate(session.findings.get(domain) ?? { state: 'error' });
       if (!date) continue;
-      const visible = isWithinMonths(date, 24, now);
-      const selected = isWithinMonths(date, session.months, now);
       const badge = cell.querySelector(`[${dateAttribute}]`);
-      cell.toggleAttribute(matchAttribute, selected);
-      if (visible && !badge) {
+      cell.toggleAttribute(matchAttribute, isWithinMonths(date, session.months, now));
+      // 所有查到日期的域名都标在页面上;设置月份内的另外框出(matchAttribute)
+      if (!badge) {
         const label = document.createElement('span');
         label.setAttribute(dateAttribute, '');
         label.title = '域名注册日期 ' + date;
@@ -109,7 +107,7 @@ export function mountWhois(
       reset();
     }
     if (active) {
-      if (wantsResults && !active.running) markRows(rows, active);
+      if (!active.running) markRows(rows, active);
       return;
     }
     if (pending?.hash === hash && pending.signature === signature) return;
@@ -134,12 +132,10 @@ export function mountWhois(
     clearTimeout(pending?.timer);
     pending = null;
     active = null;
-    wantsResults = false;
     cleanMarks();
     results!.replaceChildren();
     progress!.hidden = true;
-    query.textContent = showLabel;
-    query.disabled = false;
+    query.hidden = true;
     stop.hidden = true;
     copy.disabled = true;
     status!.textContent = '等待当前分页加载，随后自动后台查询。';
@@ -152,7 +148,7 @@ export function mountWhois(
       const badge = document.createElement('time');
       badge.dateTime = date;
       badge.title = date;
-      badge.textContent = monthLabel(date);
+      badge.textContent = date.replaceAll('-', '.');
       const link = document.createElement('button');
       link.type = 'button';
       link.className = 'domain-link';
@@ -161,6 +157,15 @@ export function mountWhois(
         const source = readDomains().find(row => row.domain === domain);
         if (source) revealRow(source.cell);
       });
+      // 新标签页打开域名;用 <a> 而非 tabs.create,中键 / Ctrl+点击同样可用,便于一次连开多个
+      const open = document.createElement('a');
+      open.className = 'open-one';
+      open.href = `https://${domain}`;
+      open.target = '_blank';
+      open.rel = 'noreferrer noopener';
+      open.title = `在新标签页打开 ${domain}`;
+      open.setAttribute('aria-label', `在新标签页打开 ${domain}`);
+      open.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
       const single = document.createElement('button');
       single.type = 'button';
       single.className = 'copy-one';
@@ -169,7 +174,7 @@ export function mountWhois(
       single.addEventListener('click', () => {
         single.textContent = copyText(domain) ? '已复制' : '重试';
       });
-      row.append(badge, link, single);
+      row.append(badge, link, open, single);
       results!.append(row);
     }
   }
@@ -186,38 +191,40 @@ export function mountWhois(
     meter.value = found.length;
     progressText!.textContent = `${found.length}/${session.domains.length}（${Math.floor(found.length / session.domains.length * 100)}%）`;
     copy.disabled = false;
-    query.disabled = session.running && wantsResults;
-    query.textContent = !session.running && wantsResults && canRetry(session) ? '重新查询 WHOIS' : showLabel;
+    // 结果自动显示;按钮只负责重试,有失败或已停止时才出现
+    query.hidden = session.running || !canRetry(session);
+    query.textContent = '重新查询 WHOIS';
+    // 日期一到就标上页面:所有查到日期的域名都显示,设置月份内的另外框出
+    markRows(readDomains(), session);
     if (session.running) {
-      status!.textContent = wantsResults ? '正在后台查询，完成后自动显示新站…' : '正在后台查询当前页域名…';
-      return;
-    }
-    if (!wantsResults) {
-      const action = session.stopped ? '已停止后台查询' : '已准备当前页域名';
-      status!.textContent = `${action}，点击「${showLabel}」查看新站。`;
+      status!.textContent = '正在后台查询当前页域名…';
       return;
     }
 
-    const now = todayInBrowser();
     const dated = found
       .map(([domain, record]) => ({ domain, date: findingDate(record) }))
       .filter((item): item is { domain: string; date: string } => item.date !== null);
-    const labeled = dated.filter(({ date }) => isWithinMonths(date, 24, now)).length;
-    const matches = dated.filter(({ date }) => isWithinMonths(date, session.months, now))
+    const matches = dated.filter(({ date }) => isWithinMonths(date, session.months, todayInBrowser()))
       .sort((a, b) => b.date.localeCompare(a.date) || a.domain.localeCompare(b.domain));
     const unknown = found.filter(([, record]) => record.state !== 'ok').length;
     const limited = found.filter(([, record]) => record.state === 'limited').length;
     renderMatches(matches);
-    status!.textContent = `24 个月内标注 ${labeled} 个 · ${session.months} 个月内命中 ${matches.length} 个`
+    status!.textContent = `查到日期 ${dated.length} 个 · ${session.months} 个月内命中 ${matches.length} 个`
       + (unknown ? ` · ${unknown} 个未取得日期` : '')
       + (limited ? `（${limited} 个限流）` : '')
-      + (session.stopped && !session.running ? ' · 已停止' : '');
-    markRows(readDomains(), session);
+      + (session.stopped ? ' · 已停止' : '');
+  }
+
+  /** 输入框的合法月数;编辑到一半的非法值回退到已保存的设置。 */
+  function effectiveMonths(): number {
+    const value = months.valueAsNumber;
+    return Number.isInteger(value) && value >= 1 && value <= 24 ? value : currentWhoisSettings().months;
   }
 
   function updateMonths(): boolean {
     const value = months.valueAsNumber;
     if (!Number.isInteger(value) || value < 1 || value > 24) return false;
+    saveWhoisSettings({ months: value }).catch((error: unknown) => console.warn('QuickSEO: 保存 WHOIS 设置失败。', error));
     if (active) {
       active.months = value;
       render(active);
@@ -231,7 +238,7 @@ export function mountWhois(
     results!.replaceChildren();
     const session: WhoisSession = {
       hash: location.hash, signature, domains,
-      months: months.valueAsNumber, findings: new Map(), running: true, stopped: false,
+      months: effectiveMonths(), findings: new Map(), running: true, stopped: false,
     };
     active = session;
     stop.hidden = false;
@@ -244,7 +251,7 @@ export function mountWhois(
         const domain = domains[cursor++];
         let finding: WhoisFinding;
         try {
-          finding = await chrome.runtime.sendMessage({ type: 'sim-whois-lookup', domain }) as WhoisFinding;
+          finding = await chrome.runtime.sendMessage({ type: 'domain-whois-lookup', domain }) as WhoisFinding;
         } catch {
           finding = { state: 'error' };
         }
@@ -271,19 +278,12 @@ export function mountWhois(
   });
   months.addEventListener('input', updateMonths);
   query.addEventListener('click', () => {
-    if (!updateMonths()) {
-      months.reportValidity();
-      return;
-    }
-    refresh();
-    if (wantsResults && active && !active.running && canRetry(active)) {
+    // 按钮只在有失败需要重试时可见
+    if (active && !active.running && canRetry(active)) {
       const rows = readDomains();
       if (rows.map(row => row.domain).join('\n') === active.signature) void scan(rows, active.signature);
-      return;
+      else refresh();
     }
-    wantsResults = true;
-    if (active) render(active);
-    else status!.textContent = '等待当前分页加载，查询完成后自动显示新站…';
   });
   stop.addEventListener('click', () => {
     if (active?.running) {
@@ -297,6 +297,10 @@ export function mountWhois(
       status!.textContent = copyText(active.domains.join('\n')) ? `已复制当前页 ${count} 个域名。` : '复制失败，请重试。';
     }
   });
+  // 月数设置保存在扩展本地:打开时读入,修改时落盘,所有标签页共用。
+  loadWhoisSettings()
+    .then((settings) => { months.value = String(settings.months); })
+    .catch((error: unknown) => console.warn('QuickSEO: 读取 WHOIS 设置失败，使用默认月数。', error));
   reset();
   return { reset, refresh };
 }

@@ -1,5 +1,5 @@
 import type { PanelTab } from '@lib/float-panel/prefs';
-import { IconGlobe } from './icons';
+import { IconGlobe, IconSearch } from './icons';
 import similarwebLogo from '../assets/logos/similarweb.png';
 
 export type SideTab = PanelTab;
@@ -12,6 +12,7 @@ interface SideNavProps {
 // 左侧导航项,每项一个专属 logo;Similarweb 直接用官方 logo。
 const ITEMS: { key: SideTab; label: string; logo: React.ReactNode }[] = [
   { key: 'sites', label: '常用网站', logo: <IconGlobe size={16} /> },
+  { key: 'google', label: 'Google', logo: <IconSearch size={16} /> },
   { key: 'sim', label: 'Similarweb', logo: <img src={similarwebLogo} alt="" /> },
 ];
 

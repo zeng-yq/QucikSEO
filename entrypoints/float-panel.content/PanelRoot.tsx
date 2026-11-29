@@ -3,6 +3,7 @@ import quickseoLogo from './assets/quickseo-logo.png';
 import SideNav from './components/SideNav';
 import { IconClose, IconMinus } from './components/icons';
 import FavoriteSites from './pages/FavoriteSites';
+import GooglePane from './pages/GooglePane';
 import SimToolkit from './pages/SimToolkit';
 import usePointerDrag from '@hooks/usePointerDrag';
 import {
@@ -127,8 +128,8 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
   function expandFromBall() {
     setPeeking(false);
     if (!prefs?.collapsed) return;
-    // 悬浮球没被拖走时面板回到原位;拖过则让面板右上角对齐悬浮球。
-    const patch: Partial<PanelPrefs> = { collapsed: false, ball: null };
+    // 悬浮球没被拖走时面板回到原位;拖过则让面板右上角对齐悬浮球。球的位置保留,下次折叠还在原地。
+    const patch: Partial<PanelPrefs> = { collapsed: false };
     if (prefs.ball) {
       const target = panelAtBall(ballRect, viewport.width, viewport.height);
       patch.panel = { left: target.left, top: target.top };
@@ -138,6 +139,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
 
   if (!prefs) return null;
 
+  // 玻璃、圆角、投影在 global.css 的 .qs-shell 上;这里只管定位与尺寸。
   const shellStyle: React.CSSProperties = floating
     ? {
         position: 'fixed',
@@ -146,9 +148,6 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
         top: panelRect.top,
         width: panelRect.width,
         height: panelRect.height,
-        border: '1px solid var(--color-hairline)',
-        borderRadius: 'var(--radius-lg)',
-        boxShadow: '0 12px 36px rgba(8, 14, 60, 0.18)',
       }
     : { position: 'fixed', left: 0, top: 0, width: '100%', height: '100%' };
 
@@ -174,7 +173,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
           <img className="qs-ball__logo" src={quickseoLogo} alt="" />
         </button>
       )}
-      <div className="qs-shell" style={{ ...shellStyle, display: hidden ? 'none' : 'flex' }} aria-hidden={hidden}>
+      <div className={floating ? 'qs-shell' : 'qs-shell qs-shell--page'} style={{ ...shellStyle, display: hidden ? 'none' : 'flex' }} aria-hidden={hidden}>
         <header
           className="qs-shell__header"
           data-draggable={floating ? 'true' : undefined}
@@ -183,7 +182,7 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
         >
           <SideNav tab={prefs.tab} onChange={(tab) => persist({ tab })} />
           {floating ? (
-            <button type="button" className="qs-shell__button" aria-label="折叠面板" title="折叠成悬浮球" onClick={() => persist({ collapsed: true, ball: null })}>
+            <button type="button" className="qs-shell__button" aria-label="折叠面板" title="折叠成悬浮球" onClick={() => persist({ collapsed: true })}>
               <IconMinus />
             </button>
           ) : (
@@ -193,9 +192,12 @@ export default function PanelRoot({ mode = 'floating' }: { mode?: PanelMode }) {
           )}
         </header>
         <main className="qs-shell__body">
-          {/* display 切换而非卸载,保留各页内部状态;两个页面各自撑满同一块内容区。 */}
+          {/* display 切换而非卸载,保留各页内部状态;三个页面各自撑满同一块内容区。 */}
           <div style={{ display: prefs.tab === 'sites' ? undefined : 'none', flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <FavoriteSites />
+          </div>
+          <div style={{ display: prefs.tab === 'google' ? undefined : 'none', flex: 1, minHeight: 0 }}>
+            <GooglePane />
           </div>
           <div style={{ display: prefs.tab === 'sim' ? undefined : 'none', flex: 1, minHeight: 0 }}>
             <SimToolkit onPeek={() => setPeeking(true)} />
